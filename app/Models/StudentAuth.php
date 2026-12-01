@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+class StudentAuth extends Model
+{
+    use HasFactory;
+
+    protected $table = 'student_auth';
+
+    protected $fillable = [
+        'student_detail_id',
+        'user_id',
+        'username',
+        'password',
+        'plain_password',
+        'status',
+    ];
+
+    protected $hidden = [
+        'password',
+    ];
+
+    /**
+     * Get the student detail associated with this authentication record.
+     */
+    public function studentDetail()
+    {
+        return $this->belongsTo(StudentDetail::class, 'student_detail_id');
+    }
+
+    /**
+     * Get the core user account associated with this authentication record.
+     */
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /**
+     * Generate a secure, readable random password.
+     */
+    public static function generateRandomPassword(): string
+    {
+        $letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ';
+        $randomChars = substr(str_shuffle($letters), 0, 5);
+        $randomDigits = rand(100, 999);
+        return 'RS@' . $randomChars . $randomDigits;
+    }
+
+    /**
+     * Create or retrieve credentials for a given student detail record.
+     */
+    public static function createCredentialsForStudent(StudentDetail $student): self
+    {
+        // 1. Check if auth record already exists
+        $existing = self::where('student_detail_id', $student->id)->first();
+        if ($existing) {
+            // Ensure username matches current enrollment_number if changed
+            if (!empty($student->enrollment_number) && $existing->username !== $student->enrollment_number) {
+                $existing->update(['username' => $student->enrollment_number]);
+            }
+
+            // Ensure linked user exists
+            if (!$existing->user_id || !$existing->user) {
+                $user = self::createOrSyncUser($student, $existing->plain_password ?? self::generateRandomPassword());
+                $existing->update(['user_id' => $user->id]);
+            }
+
+            return $existing;
+        }
+
+        // 2. Generate credentials
+        $username = trim((string) $student->enrollment_number);
+        if (empty($username)) {
+            $username = StudentDetail::generateEnrollmentNumber();
+            $student->update(['enrollment_number' => $username]);
+        }
+
+        $plainPassword = self::generateRandomPassword();
+        $hashedPassword = Hash::make($plainPassword);
+
+        // 3. Create or find linked user in users table
+        $user = self::createOrSyncUser($student, $plainPassword);
+
+        // 4. Create student_auth record
+        return self::create([
+            'student_detail_id' => $student->id,
+            'user_id'           => $user ? $user->id : null,
+            'username'          => $username,
+            'password'          => $hashedPassword,
+            'plain_password'    => $plainPassword,
+            'status'            => $student->status ?? 'active',
+        ]);
+    }
+
+    /**
+     * Helper to create or sync User record for the student.
+     */
+    protected static function createOrSyncUser(StudentDetail $student, string $plainPassword): User
+    {
+        $email = null;
+        $cleanEnrollment = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $student->enrollment_number));
+
+        // Use student's email if valid and not taken by someone else
+        if (!empty($student->email) && filter_var($student->email, FILTER_VALIDATE_EMAIL)) {
+            $existingUserWithEmail = User::where('email', strtolower($student->email))->first();
+            if ($existingUserWithEmail) {
+                // If it already is a student user, reuse it
+                if ($existingUserWithEmail->isStudent()) {
+                    $existingUserWithEmail->update([
+                        'password' => Hash::make($plainPassword),
+                        'name'     => $student->student_name,
+                    ]);
+                    return $existingUserWithEmail;
+                }
+            } else {
+                $email = strtolower($student->email);
+            }
+        }
+
+        // If email was not set or already taken by non-student, generate a unique student email
+        if (!$email) {
+            $baseEmail = $cleanEnrollment . '@radiclestudy.com';
+            $email = $baseEmail;
+            $counter = 1;
+            while (User::where('email', $email)->exists()) {
+                $email = $cleanEnrollment . '_' . $counter . '@radiclestudy.com';
+                $counter++;
+            }
+        }
+
+        return User::create([
+            'name'     => $student->student_name,
+            'email'    => $email,
+            'password' => Hash::make($plainPassword),
+            'usertype' => 'student',
+        ]);
+    }
+}
