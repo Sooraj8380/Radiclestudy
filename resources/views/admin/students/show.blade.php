@@ -52,10 +52,10 @@
                         </div>
                         <div class="d-flex align-items-center gap-2">
                             @if(!empty($student->email))
-                            <form action="{{ route('admin.students.resend_credentials', $student->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Send login credentials to {{ $student->email }} via MSG91 email?');">
+                            <form action="{{ route('admin.students.resend_credentials', $student->id) }}" method="POST" class="d-inline" data-confirm="Reset password and send new login credentials to {{ $student->email }} via MSG91 email?" data-confirm-title="Reset & Send Credentials" data-confirm-btn='<i class="ti ti-mail-forward me-1"></i> Send' data-confirm-btn-class="btn-primary">
                                 @csrf
-                                <button type="submit" class="btn btn-sm btn-primary fw-semibold" title="Send credentials email to {{ $student->email }}">
-                                    <i class="ti ti-mail-forward me-1"></i> Send Credentials Email
+                                <button type="submit" class="btn btn-sm btn-primary fw-semibold" title="Reset and send new credentials email to {{ $student->email }}">
+                                    <i class="ti ti-mail-forward me-1"></i> Reset &amp; Send Credentials
                                 </button>
                             </form>
                             @endif
@@ -86,21 +86,18 @@
                         <div class="col-md-6">
                             <div class="p-3 bg-light rounded-3 border">
                                 <div class="d-flex align-items-center justify-content-between mb-1">
-                                    <div class="text-muted fs-12"><i class="ti ti-key me-1 text-primary"></i> Generated Student Password</div>
-                                    <span class="badge bg-primary-subtle text-primary px-2 py-0.5 fs-11">Visible to Admin</span>
+                                    <div class="text-muted fs-12"><i class="ti ti-key me-1 text-primary"></i> Student Account Password</div>
+                                    <span class="badge bg-success-subtle text-success px-2 py-0.5 fs-11">Encrypted (Hashed)</span>
                                 </div>
                                 <div class="input-group">
-                                    <input type="text" 
-                                           id="showPasswordInput" 
-                                           class="form-control bg-white fw-bold text-dark font-monospace fs-14" 
-                                           value="{{ $student->studentAuth->plain_password ?? 'Not generated' }}" 
+                                    <input type="text"
+                                           id="showPasswordInput"
+                                           class="form-control bg-white fw-semibold text-muted font-monospace fs-13"
+                                           value="Protected (One-Way Hash)"
                                            readonly>
-                                    <button type="button" class="btn btn-outline-secondary" id="showToggleBtn" onclick="toggleShowPasswordView()" title="Show/Hide Password">
-                                        <i class="ti ti-eye-off" id="showEyeIcon"></i>
-                                    </button>
-                                    <button type="button" class="btn btn-outline-primary" onclick="copyInputText('showPasswordInput', 'Password')" title="Copy Password">
-                                        <i class="ti ti-copy me-1"></i> Copy
-                                    </button>
+                                    <a href="{{ route('admin.students.edit', $student->id) }}" class="btn btn-outline-primary" title="Set New Password">
+                                        <i class="ti ti-key me-1"></i> Reset Password
+                                    </a>
                                 </div>
                             </div>
                         </div>

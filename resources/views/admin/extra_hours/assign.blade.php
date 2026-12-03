@@ -197,9 +197,15 @@
             </h4>
         </div>
         <div>
-            <a href="{{ route('admin.extra_hours.index') }}" class="btn btn-outline-secondary btn-sm shadow-none">
-                <i class="ti ti-arrow-left me-1"></i> Back to Extra Hours
-            </a>
+            @if(!empty($backToBatchId))
+                <a href="{{ route('admin.batches.show', $backToBatchId) }}" class="btn btn-outline-secondary btn-sm shadow-none">
+                    <i class="ti ti-arrow-left me-1"></i> Back to Batch
+                </a>
+            @else
+                <a href="{{ route('admin.extra_hours.index') }}" class="btn btn-outline-secondary btn-sm shadow-none">
+                    <i class="ti ti-arrow-left me-1"></i> Back to Extra Hours
+                </a>
+            @endif
         </div>
     </div>
 
@@ -278,9 +284,9 @@
                     <div class="fs-12 text-muted mb-1">
                         <i class="ti ti-clock me-1 text-primary"></i> Regular Schedule:
                     </div>
-                    @if(!empty($tuitionSubject->schedules) && is_array($tuitionSubject->schedules))
+                    @if(!empty($regularSchedules) && is_array($regularSchedules))
                         <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                            @foreach($tuitionSubject->schedules as $sch)
+                            @foreach($regularSchedules as $sch)
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-11">
                                     <i class="ti ti-calendar me-0.5"></i>{{ $sch['day'] ?? '' }} ({{ $sch['time_slot'] ?? '' }})
                                 </span>
@@ -460,8 +466,8 @@
                                     @foreach(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as $dayName)
                                         @php
                                             $isRegularClass = false;
-                                            if (!empty($tuitionSubject->schedules) && is_array($tuitionSubject->schedules)) {
-                                                foreach ($tuitionSubject->schedules as $rs) {
+                                            if (!empty($regularSchedules) && is_array($regularSchedules)) {
+                                                foreach ($regularSchedules as $rs) {
                                                     if (($rs['day'] ?? '') === $dayName && \App\Models\Batch::slotsOverlap($slot, $rs['time_slot'] ?? '')) {
                                                         $isRegularClass = true;
                                                         break;
@@ -507,6 +513,9 @@
         <div class="card-body p-4">
             <form action="{{ route('admin.extra_hours.store', $tuitionSubject->id) }}" method="POST" id="extraHoursForm">
                 @csrf
+                @if(!empty($backToBatchId))
+                    <input type="hidden" name="batch_id" value="{{ $backToBatchId }}">
+                @endif
 
                 <!-- Dynamic hidden inputs for all selected slots populated by JS -->
                 <div id="hidden_schedules_inputs"></div>
@@ -566,7 +575,7 @@
 
                 <!-- Submit Button -->
                 <div class="d-flex align-items-center justify-content-end gap-2">
-                    <a href="{{ route('admin.extra_hours.index') }}" class="btn btn-outline-secondary btn-sm fw-semibold">Cancel</a>
+                    <a href="{{ !empty($backToBatchId) ? route('admin.batches.show', $backToBatchId) : route('admin.extra_hours.index') }}" class="btn btn-outline-secondary btn-sm fw-semibold">Cancel</a>
                     <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3 py-1.5 shadow-sm" id="btn_submit_extra_hours">
                         <i class="ti ti-check me-1"></i> Confirm & Assign Extra Hours
                     </button>
@@ -789,7 +798,7 @@
 <script>
 const facultyId = {{ $faculty ? $faculty->id : 'null' }};
 const tuitionSubjectId = {{ $tuitionSubject->id }};
-const regularSchedules = {!! json_encode($tuitionSubject->schedules ?? []) !!};
+const regularSchedules = {!! json_encode($regularSchedules ?? []) !!};
 
 // Multi-Slot Selection State
 const state = {
@@ -1217,6 +1226,15 @@ function decorateScheduleCalendar(data) {
     syncCalendarSelectionState();
 }
 
+function escapeHtml(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function renderStudentScheduleModal(data) {
     if (!data || !data.student) return;
 
@@ -1245,18 +1263,22 @@ function renderStudentScheduleModal(data) {
 
             if (committed) {
                 const isBatch = committed.type === 'batch';
+                const titleVal = escapeHtml(committed.subject || committed.title);
+                const facVal = escapeHtml(committed.faculty_name || 'Tutor');
                 cell.innerHTML = '<div class="modal-slot-box rounded p-1 text-center ' + 
                     (isBatch ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') + '">' +
                     '<span class="badge ' + (isBatch ? 'bg-primary text-white' : 'bg-warning text-dark') + ' fs-9 py-0.5 px-1 d-inline-block mb-0.5">' + 
                     (isBatch ? 'BATCH' : '1-ON-1') + '</span>' +
-                    '<strong class="fs-10 d-block text-truncate fw-bold" style="max-width: 105px;" title="' + (committed.subject || committed.title) + '">' + 
-                    (committed.subject || committed.title) + '</strong>' +
-                    '<span class="fs-9 text-muted d-block text-truncate" style="max-width: 105px;">' + (committed.faculty_name || 'Tutor') + '</span>' +
+                    '<strong class="fs-10 d-block text-truncate fw-bold" style="max-width: 105px;" title="' + titleVal + '">' + 
+                    titleVal + '</strong>' +
+                    '<span class="fs-9 text-muted d-block text-truncate" style="max-width: 105px;">' + facVal + '</span>' +
                     '</div>';
             } else if (overlap) {
-                cell.innerHTML = '<div class="modal-slot-box rounded p-1 text-center bg-danger-subtle text-danger border border-danger-subtle" title="' + (overlap.message || 'Overlap') + '">' +
+                const msgVal = escapeHtml(overlap.message || 'Overlap');
+                const confVal = escapeHtml(overlap.conflicting_with ? (overlap.conflicting_with.subject || 'Class') : 'Clash');
+                cell.innerHTML = '<div class="modal-slot-box rounded p-1 text-center bg-danger-subtle text-danger border border-danger-subtle" title="' + msgVal + '">' +
                     '<span class="badge bg-danger text-white fs-9 py-0.5 px-1 d-inline-block mb-0.5">OVERLAP</span>' +
-                    '<span class="fs-9 d-block text-truncate text-danger-emphasis" style="max-width: 105px;">' + (overlap.conflicting_with ? (overlap.conflicting_with.subject || 'Class') : 'Clash') + '</span>' +
+                    '<span class="fs-9 d-block text-truncate text-danger-emphasis" style="max-width: 105px;">' + confVal + '</span>' +
                     '</div>';
             } else {
                 cell.innerHTML = '<div class="modal-slot-box rounded p-1 text-center bg-light text-muted border border-dashed">' +
@@ -1283,12 +1305,12 @@ function renderStudentScheduleModal(data) {
             courses.forEach(c => {
                 const tr = document.createElement('tr');
                 const isBatch = c.type === 'Batch';
-                tr.innerHTML = '<td class="ps-3 fw-bold text-dark fs-12">' + c.subject + ' <small class="text-muted fw-normal">(' + (c.curriculum || '') + ' • ' + (c.grade || '') + ')</small></td>' +
-                    '<td><span class="badge ' + (isBatch ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') + ' fs-11">' + c.type + '</span></td>' +
-                    '<td><div class="fw-semibold text-dark fs-12">' + (c.batch_name || c.faculty_name || 'N/A') + '</div>' + (isBatch && c.faculty_name ? '<small class="text-muted fs-11">Tutor: ' + c.faculty_name + '</small>' : '') + '</td>' +
-                    '<td><span class="badge bg-light text-dark border fs-11">' + (c.schedule_text || 'Schedule not set') + '</span></td>' +
+                tr.innerHTML = '<td class="ps-3 fw-bold text-dark fs-12">' + escapeHtml(c.subject) + ' <small class="text-muted fw-normal">(' + escapeHtml(c.curriculum || '') + ' • ' + escapeHtml(c.grade || '') + ')</small></td>' +
+                    '<td><span class="badge ' + (isBatch ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') + ' fs-11">' + escapeHtml(c.type) + '</span></td>' +
+                    '<td><div class="fw-semibold text-dark fs-12">' + escapeHtml(c.batch_name || c.faculty_name || 'N/A') + '</div>' + (isBatch && c.faculty_name ? '<small class="text-muted fs-11">Tutor: ' + escapeHtml(c.faculty_name) + '</small>' : '') + '</td>' +
+                    '<td><span class="badge bg-light text-dark border fs-11">' + escapeHtml(c.schedule_text || 'Schedule not set') + '</span></td>' +
                     '<td class="fw-semibold text-success fs-12">₹' + (parseFloat(c.hourly_fee || 0).toFixed(2)) + '/hr</td>' +
-                    '<td><span class="badge bg-success-subtle text-success border border-success-subtle fs-10 text-uppercase fw-bold">' + (c.status || 'Active') + '</span></td>';
+                    '<td><span class="badge bg-success-subtle text-success border border-success-subtle fs-10 text-uppercase fw-bold">' + escapeHtml(c.status || 'Active') + '</span></td>';
                 coursesTbody.appendChild(tr);
             });
         }

@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPrivateStoredFile;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class FacultyNote extends Model
 {
-    use HasFactory;
+    use HasFactory, HasPrivateStoredFile;
 
     protected $table = 'faculty_notes';
 
@@ -87,10 +88,6 @@ class FacultyNote extends Model
     {
         if ($this->type === 'link') {
             return $this->link_url;
-        }
-
-        if ($this->file_path && file_exists(public_path($this->file_path))) {
-            return asset($this->file_path);
         }
 
         return $this->link_url;

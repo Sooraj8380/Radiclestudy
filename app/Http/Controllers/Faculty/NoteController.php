@@ -16,42 +16,28 @@ use Illuminate\Support\Facades\Auth;
 class NoteController extends Controller
 {
     /**
-     * Display notes and study materials scoped strictly to the logged-in faculty's curriculum, grade, and subjects.
+     * Build scoped study-material query and filter dropdown collections for a faculty member.
      */
-    public function index(Request $request)
+    protected function resolveFacultyScope(Faculty $faculty): array
     {
-        $user = Auth::user();
-        $faculty = Faculty::where('user_id', $user->id)->first();
-
-        if (!$faculty) {
-            return redirect()->route('faculty.dashboard')->with('error', 'Faculty profile not found.');
-        }
-
-        // 1. Gather all Assigned Curriculum names & IDs (Profile + Batches + 1-on-1 Tuitions)
-        $profileCurrs = is_array($faculty->curriculums) ? $faculty->curriculums : 
+        $profileCurrs = is_array($faculty->curriculums) ? $faculty->curriculums :
             ($faculty->curriculum ? array_map('trim', explode(',', $faculty->curriculum)) : []);
         $batchCurrs = Batch::where('faculty_id', $faculty->id)->pluck('curriculum')->filter()->toArray();
         $tuitionCurrs = TuitionSubject::where('faculty_id', $faculty->id)->pluck('curriculum')->filter()->toArray();
-
         $allCurrs = array_values(array_unique(array_filter(array_merge($profileCurrs, $batchCurrs, $tuitionCurrs))));
 
-        // 2. Gather all Assigned Grade names & IDs
-        $profileGrades = is_array($faculty->grades) ? $faculty->grades : 
+        $profileGrades = is_array($faculty->grades) ? $faculty->grades :
             (is_string($faculty->grades) ? (json_decode($faculty->grades, true) ?: array_map('trim', explode(',', $faculty->grades))) : []);
         $batchGrades = Batch::where('faculty_id', $faculty->id)->pluck('grade')->filter()->toArray();
         $tuitionGrades = TuitionSubject::where('faculty_id', $faculty->id)->pluck('grade')->filter()->toArray();
-
         $allGrades = array_values(array_unique(array_filter(array_merge($profileGrades, $batchGrades, $tuitionGrades))));
 
-        // 3. Gather all Assigned Subject names
-        $profileSubjects = is_array($faculty->subjects) ? $faculty->subjects : 
+        $profileSubjects = is_array($faculty->subjects) ? $faculty->subjects :
             (is_string($faculty->subjects) ? (json_decode($faculty->subjects, true) ?: array_map('trim', explode(',', $faculty->subjects))) : []);
         $batchSubjects = Batch::where('faculty_id', $faculty->id)->pluck('subject')->filter()->toArray();
         $tuitionSubjects = TuitionSubject::where('faculty_id', $faculty->id)->pluck('subjects')->filter()->toArray();
-
         $allSubjects = array_values(array_unique(array_filter(array_merge($profileSubjects, $batchSubjects, $tuitionSubjects))));
 
-        // 4. Resolve Database Curriculum, Grade & Subject instances for dropdown filters
         $curriculumsQuery = Curriculum::query();
         if (!empty($allCurrs)) {
             $curriculumsQuery->where(function ($q) use ($allCurrs) {
@@ -91,14 +77,11 @@ class NoteController extends Controller
         $subjects = $subjectsQuery->orderBy('subject_name')->get();
         $subjectIds = $subjects->pluck('id')->toArray();
 
-        // Check if faculty has any assigned courses
         $hasAssignments = (!empty($allCurrs) || !empty($allGrades) || !empty($allSubjects));
 
-        // 5. Scoped Notes Query
         $baseQuery = Note::with(['curriculum', 'grade', 'subject'])->active();
-
         if ($hasAssignments) {
-            $baseQuery->where(function ($q) use ($curriculumIds, $gradeIds, $subjectIds, $allCurrs, $allGrades, $allSubjects) {
+            $baseQuery->where(function ($q) use ($curriculumIds, $gradeIds, $subjectIds) {
                 if (!empty($curriculumIds)) {
                     $q->whereIn('curriculum_id', $curriculumIds);
                 }
@@ -110,9 +93,30 @@ class NoteController extends Controller
                 }
             });
         } else {
-            // No curriculum or subjects allotted to this faculty profile yet
             $baseQuery->whereRaw('1 = 0');
         }
+
+        return compact('curriculums', 'grades', 'subjects', 'hasAssignments', 'baseQuery');
+    }
+
+    /**
+     * Display notes and study materials scoped strictly to the logged-in faculty's curriculum, grade, and subjects.
+     */
+    public function index(Request $request)
+    {
+        $user = Auth::user();
+        $faculty = Faculty::where('user_id', $user->id)->first();
+
+        if (!$faculty) {
+            return redirect()->route('faculty.dashboard')->with('error', 'Faculty profile not found.');
+        }
+
+        $scope = $this->resolveFacultyScope($faculty);
+        $curriculums = $scope['curriculums'];
+        $grades = $scope['grades'];
+        $subjects = $scope['subjects'];
+        $hasAssignments = $scope['hasAssignments'];
+        $baseQuery = $scope['baseQuery'];
 
         // Metrics for Quick Tabs
         $typeCounts = [
@@ -166,9 +170,9 @@ class NoteController extends Controller
     }
 
     /**
-     * Download note file safely.
+     * Resolve a note strictly within the logged-in faculty's assigned scope.
      */
-    public function download($id)
+    protected function findScopedNoteOrFail($id): Note
     {
         $user = Auth::user();
         $faculty = Faculty::where('user_id', $user->id)->first();
@@ -177,14 +181,43 @@ class NoteController extends Controller
             abort(403, 'Unauthorized access.');
         }
 
-        $note = Note::active()->findOrFail($id);
+        $scope = $this->resolveFacultyScope($faculty);
 
-        if (!$note->file_path || !file_exists(public_path($note->file_path))) {
+        return $scope['baseQuery']->findOrFail($id);
+    }
+
+    /**
+     * Preview note file inline within the faculty's assigned scope.
+     */
+    public function preview($id)
+    {
+        $note = $this->findScopedNoteOrFail($id);
+        $filePath = $note->resolveStoredPath();
+
+        if (!$filePath) {
+            abort(404, 'The requested file was not found or is unavailable.');
+        }
+
+        $displayName = basename($note->file_name ?: $filePath);
+        return response()->file($filePath, [
+            'Content-Disposition' => 'inline; filename="' . str_replace('"', '', $displayName) . '"',
+        ]);
+    }
+
+    /**
+     * Download note file safely within the faculty's assigned scope.
+     */
+    public function download($id)
+    {
+        $note = $this->findScopedNoteOrFail($id);
+        $filePath = $note->resolveStoredPath();
+
+        if (!$filePath) {
             return back()->with('error', 'The requested file was not found or is unavailable.');
         }
 
-        $downloadName = $note->file_name ?: basename($note->file_path);
+        $downloadName = $note->file_name ?: basename($filePath);
 
-        return response()->download(public_path($note->file_path), $downloadName);
+        return response()->download($filePath, $downloadName);
     }
 }

@@ -214,14 +214,14 @@ class FacultyClassNoteController extends Controller
             $bytes = $file->getSize();
             $fileSize = $this->formatBytes($bytes);
 
-            $uploadDir = public_path("uploads/faculty_notes/{$faculty->id}");
+            $uploadDir = storage_path("app/private/uploads/faculty_notes/{$faculty->id}");
             if (!File::exists($uploadDir)) {
                 File::makeDirectory($uploadDir, 0755, true, true);
             }
 
             $storedName = 'note_' . time() . '_' . Str::random(8) . '.' . $fileExt;
             $file->move($uploadDir, $storedName);
-            $filePath = "uploads/faculty_notes/{$faculty->id}/" . $storedName;
+            $filePath = "private/uploads/faculty_notes/{$faculty->id}/" . $storedName;
         }
 
         FacultyNote::create([
@@ -343,23 +343,21 @@ class FacultyClassNoteController extends Controller
 
         // Replace file if new file uploaded
         if ($request->hasFile('file')) {
-            if ($note->file_path && file_exists(public_path($note->file_path))) {
-                @unlink(public_path($note->file_path));
-            }
+            $note->deleteStoredFile();
 
             $file = $request->file('file');
             $data['file_name'] = $file->getClientOriginalName();
             $data['file_extension'] = strtolower($file->extension() ?: $file->getClientOriginalExtension());
             $data['file_size'] = $this->formatBytes($file->getSize());
 
-            $uploadDir = public_path("uploads/faculty_notes/{$faculty->id}");
+            $uploadDir = storage_path("app/private/uploads/faculty_notes/{$faculty->id}");
             if (!File::exists($uploadDir)) {
                 File::makeDirectory($uploadDir, 0755, true, true);
             }
 
             $storedName = 'note_' . time() . '_' . Str::random(8) . '.' . $data['file_extension'];
             $file->move($uploadDir, $storedName);
-            $data['file_path'] = "uploads/faculty_notes/{$faculty->id}/" . $storedName;
+            $data['file_path'] = "private/uploads/faculty_notes/{$faculty->id}/" . $storedName;
         }
 
         $note->update($data);
@@ -379,15 +377,34 @@ class FacultyClassNoteController extends Controller
         }
 
         $note = FacultyNote::where('faculty_id', $faculty->id)->findOrFail($id);
-
-        if ($note->file_path && file_exists(public_path($note->file_path))) {
-            @unlink(public_path($note->file_path));
-        }
-
+        $note->deleteStoredFile();
         $note->delete();
 
         return redirect()->route('faculty.class-notes.index')
             ->with('success', 'Class note deleted successfully.');
+    }
+
+    /**
+     * Preview the note file inline via authenticated faculty access.
+     */
+    public function preview($id)
+    {
+        $faculty = $this->getFaculty();
+        if (!$faculty) {
+            abort(403, 'Unauthorized.');
+        }
+
+        $note = FacultyNote::where('faculty_id', $faculty->id)->findOrFail($id);
+        $filePath = $note->resolveStoredPath();
+
+        if (!$filePath) {
+            abort(404, 'The requested file was not found or is unavailable.');
+        }
+
+        $displayName = basename($note->file_name ?: $filePath);
+        return response()->file($filePath, [
+            'Content-Disposition' => 'inline; filename="' . str_replace('"', '', $displayName) . '"',
+        ]);
     }
 
     /**
@@ -401,13 +418,14 @@ class FacultyClassNoteController extends Controller
         }
 
         $note = FacultyNote::where('faculty_id', $faculty->id)->findOrFail($id);
+        $filePath = $note->resolveStoredPath();
 
-        if (!$note->file_path || !file_exists(public_path($note->file_path))) {
+        if (!$filePath) {
             return back()->with('error', 'The requested file was not found or is unavailable.');
         }
 
-        $downloadName = $note->file_name ?: basename($note->file_path);
-        return response()->download(public_path($note->file_path), $downloadName);
+        $downloadName = $note->file_name ?: basename($filePath);
+        return response()->download($filePath, $downloadName);
     }
 
     /**

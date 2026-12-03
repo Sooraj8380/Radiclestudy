@@ -148,7 +148,13 @@ class DashboardController extends Controller
             'timezone'      => ['nullable', 'string', 'max:100'],
             'qualification' => ['required', 'string', 'max:255'],
             'experience'    => ['required', 'string', 'max:255'],
-            'password'      => ['nullable', 'string', 'min:6', 'confirmed'],
+            'password'      => [
+                'nullable',
+                'string',
+                'max:60',
+                'confirmed',
+                PasswordRule::min(8)->letters()->mixedCase()->numbers()->symbols(),
+            ],
         ], [
             'phone.required'         => 'Phone number is required.',
             'address.required'       => 'Address is required.',

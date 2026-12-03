@@ -700,22 +700,29 @@ document.addEventListener('DOMContentLoaded', function () {
                 box.title = `Cannot Allocate: ${overlap.message || 'Overlaps with tutor class'}`;
                 box.innerHTML = `<span class="slot-text text-danger fw-bold"><i class="ti ti-alert-triangle me-0.5"></i> Overlap</span><span class="fs-9 d-block text-truncate text-danger-emphasis" style="max-width: 85px;">Conflict</span>`;
             } else {
-                const isAvail = batchScheduleState.availableSlots.length === 0 || batchScheduleState.availableSlots.includes(key);
-                const demoOverlap = (batchScheduleState.demoOverlapMap || {})[key];
-                if (isAvail && demoOverlap) {
-                    const demoRef = demoOverlap.conflicting_with || {};
-                    const demoDateTag = demoRef.demo_date ? ` (${demoRef.demo_date})` : '';
-                    box.classList.add('slot-faculty-available', 'slot-demo-notice');
-                    box.title = `Available for weekly batch • 1-Time ${demoRef.title || 'Demo'}${demoDateTag} (${demoRef.time_slot || ''})`;
-                    box.innerHTML = `<span class="slot-text text-success fw-bold"><i class="ti ti-check me-0.5"></i> Available</span><span class="fs-9 d-block text-truncate text-warning-emphasis fw-semibold" style="max-width: 85px;">1-Time ${demoRef.title || 'Demo'}${demoDateTag}</span>`;
-                } else if (isAvail) {
-                    box.classList.add('slot-faculty-available');
-                    box.title = `Tutor Available: Click to schedule ${day} (${slot})`;
-                    box.innerHTML = `<span class="slot-text text-success fw-bold"><i class="ti ti-check me-0.5"></i> Available</span>`;
+                const conflictWithSelected = batchScheduleState.selectedSlots.find(s => s.day === day && checkSlotsOverlap(s.time_slot, slot));
+                if (conflictWithSelected) {
+                    box.classList.add('slot-selected-overlap');
+                    box.title = `Overlap Conflict: Collides with selected ${day} (${conflictWithSelected.time_slot})`;
+                    box.innerHTML = `<span class="slot-text fw-bold"><i class="ti ti-alert-triangle me-0.5"></i> Overlap</span><span class="fs-9 d-block text-truncate text-danger-emphasis" style="max-width: 85px;">Conflicts (${conflictWithSelected.time_slot})</span>`;
                 } else {
-                    box.classList.add('slot-faculty-unavailable');
-                    box.title = `Tutor Unavailable: ${day} (${slot}) - Cannot be scheduled`;
-                    box.innerHTML = `<span class="slot-text text-muted"><i class="ti ti-ban me-0.5"></i> Unavailable</span>`;
+                    const isAvail = batchScheduleState.availableSlots.length === 0 || batchScheduleState.availableSlots.includes(key);
+                    const demoOverlap = (batchScheduleState.demoOverlapMap || {})[key];
+                    if (isAvail && demoOverlap) {
+                        const demoRef = demoOverlap.conflicting_with || {};
+                        const demoDateTag = demoRef.demo_date ? ` (${demoRef.demo_date})` : '';
+                        box.classList.add('slot-faculty-available', 'slot-demo-notice');
+                        box.title = `Available for weekly batch • 1-Time ${demoRef.title || 'Demo'}${demoDateTag} (${demoRef.time_slot || ''})`;
+                        box.innerHTML = `<span class="slot-text text-success fw-bold"><i class="ti ti-check me-0.5"></i> Available</span><span class="fs-9 d-block text-truncate text-warning-emphasis fw-semibold" style="max-width: 85px;">1-Time ${demoRef.title || 'Demo'}${demoDateTag}</span>`;
+                    } else if (isAvail) {
+                        box.classList.add('slot-faculty-available');
+                        box.title = `Tutor Available: Click to schedule ${day} (${slot})`;
+                        box.innerHTML = `<span class="slot-text text-success fw-bold"><i class="ti ti-check me-0.5"></i> Available</span>`;
+                    } else {
+                        box.classList.add('slot-faculty-unavailable');
+                        box.title = `Tutor Unavailable: ${day} (${slot}) - Cannot be scheduled`;
+                        box.innerHTML = `<span class="slot-text text-muted"><i class="ti ti-ban me-0.5"></i> Unavailable</span>`;
+                    }
                 }
             }
         });
@@ -827,6 +834,11 @@ document.addEventListener('DOMContentLoaded', function () {
             if (box.classList.contains('slot-occupied-overlap')) {
                 const ov = batchScheduleState.overlapMap[`${day}_${slot}`];
                 alert(`⚠️ Cannot schedule this slot: ${ov ? ov.message : 'This time overlaps with tutor\'s existing scheduled class.'}`);
+                return;
+            }
+            if (box.classList.contains('slot-selected-overlap')) {
+                const selConflict = batchScheduleState.selectedSlots.find(s => s.day === day && checkSlotsOverlap(s.time_slot, slot));
+                alert(`⚠️ Cannot select ${day} (${slot}): It overlaps with your already selected slot on ${day} (${selConflict ? selConflict.time_slot : ''}). Two batch sessions cannot overlap on the same day.`);
                 return;
             }
             if (box.classList.contains('slot-faculty-unavailable') && !box.classList.contains('slot-selected')) {

@@ -93,9 +93,9 @@
                                     <i class="ti ti-dots-vertical fs-16"></i>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                                    @if($note->file_path)
+                                    @if($note->hasStoredFile())
                                         <li>
-                                            <a class="dropdown-item py-1.5" href="{{ asset($note->file_path) }}" target="_blank">
+                                            <a class="dropdown-item py-1.5" href="{{ route('admin.notes.preview', $note->id) }}" target="_blank" rel="noopener noreferrer">
                                                 <i class="ti ti-eye text-primary me-2"></i>Preview / Open
                                             </a>
                                         </li>

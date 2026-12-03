@@ -227,7 +227,7 @@ class TuitionAdvanceBillingTest extends TestCase
             ->assertDontSee('(Month-End)');
     }
 
-    public function test_scheduler_runs_month_end_generation_including_february_and_5_10_12_reminders(): void
+    public function test_scheduler_runs_month_end_generation_with_first_reminder_and_5_7_reminders(): void
     {
         Http::fake([
             'https://api.razorpay.com/v1/payment_links' => Http::response([
@@ -243,7 +243,7 @@ class TuitionAdvanceBillingTest extends TestCase
 
         $this->createDailyTwoHourSubject('2027-01-01', 500.00);
 
-        // 1. Last day of January (31st) -> generates February 2027 advance invoice
+        // 1. Last day of January (31st) -> generates February 2027 advance invoice & sends 1st reminder
         Carbon::setTestNow(Carbon::create(2027, 1, 31, 10, 0, 0, 'Asia/Kolkata'));
         $this->artisan('tuition:send-payment-reminders --type=auto')->assertSuccessful();
 
@@ -252,40 +252,38 @@ class TuitionAdvanceBillingTest extends TestCase
             ->first();
         $this->assertNotNull($febInvoice);
         $this->assertEquals('https://rzp.io/i/sched001', $febInvoice->payment_url);
-        $this->assertNull($febInvoice->first_reminder_sent_at);
+        $this->assertNotNull($febInvoice->first_reminder_sent_at);
+        $this->assertNull($febInvoice->second_reminder_sent_at);
+        $this->assertNull($febInvoice->final_reminder_sent_at);
 
-        // 2. 5th of February -> 1st reminder
+        // 2. 5th of February -> 2nd reminder
         Carbon::setTestNow(Carbon::create(2027, 2, 5, 10, 0, 0, 'Asia/Kolkata'));
         $this->artisan('tuition:send-payment-reminders --type=auto')->assertSuccessful();
-        $this->assertNotNull($febInvoice->fresh()->first_reminder_sent_at);
-
-        // 3. 10th of February -> 2nd reminder
-        Carbon::setTestNow(Carbon::create(2027, 2, 10, 10, 0, 0, 'Asia/Kolkata'));
-        $this->artisan('tuition:send-payment-reminders --type=auto')->assertSuccessful();
         $this->assertNotNull($febInvoice->fresh()->second_reminder_sent_at);
+        $this->assertNull($febInvoice->fresh()->final_reminder_sent_at);
 
-        // 4. 12th of February -> Final reminder
-        Carbon::setTestNow(Carbon::create(2027, 2, 12, 10, 0, 0, 'Asia/Kolkata'));
+        // 3. 7th of February -> Final reminder
+        Carbon::setTestNow(Carbon::create(2027, 2, 7, 10, 0, 0, 'Asia/Kolkata'));
         $this->artisan('tuition:send-payment-reminders --type=auto')->assertSuccessful();
         $this->assertNotNull($febInvoice->fresh()->final_reminder_sent_at);
 
-        // 5. 13th of February -> Flagged on Admin Payment Notifications Defaulter Desk
-        Carbon::setTestNow(Carbon::create(2027, 2, 13, 10, 0, 0, 'Asia/Kolkata'));
+        // 4. 8th of February -> Flagged on Admin Payment Notifications Defaulter Desk
+        Carbon::setTestNow(Carbon::create(2027, 2, 8, 10, 0, 0, 'Asia/Kolkata'));
         $this->actingAs($this->adminUser)
             ->get(route('admin.notifications.payment', ['month' => 'February 2027']))
             ->assertOk()
             ->assertSee($febInvoice->invoice_number);
 
-        // 6. Last day of February (non-leap 2027-02-28) -> generates March 2027 invoice
+        // 5. Last day of February (non-leap 2027-02-28) -> generates March 2027 invoice & sends 1st reminder
         Carbon::setTestNow(Carbon::create(2027, 2, 28, 10, 0, 0, 'Asia/Kolkata'));
         $this->artisan('tuition:send-payment-reminders --type=auto')->assertSuccessful();
-        $this->assertNotNull(
-            TuitionInvoice::where('student_detail_id', $this->student->id)
-                ->where('billing_month', 'March 2027')
-                ->first()
-        );
+        $march2027Invoice = TuitionInvoice::where('student_detail_id', $this->student->id)
+            ->where('billing_month', 'March 2027')
+            ->first();
+        $this->assertNotNull($march2027Invoice);
+        $this->assertNotNull($march2027Invoice->first_reminder_sent_at);
 
-        // 7. Leap year February (2028-02-28 should skip, 2028-02-29 should generate March 2028 invoice)
+        // 6. Leap year February (2028-02-28 should skip, 2028-02-29 should generate March 2028 invoice & send 1st reminder)
         Carbon::setTestNow(Carbon::create(2028, 2, 28, 10, 0, 0, 'Asia/Kolkata'));
         $this->artisan('tuition:send-payment-reminders --type=auto')->assertSuccessful();
         $this->assertNull(
@@ -296,11 +294,11 @@ class TuitionAdvanceBillingTest extends TestCase
 
         Carbon::setTestNow(Carbon::create(2028, 2, 29, 10, 0, 0, 'Asia/Kolkata'));
         $this->artisan('tuition:send-payment-reminders --type=auto')->assertSuccessful();
-        $this->assertNotNull(
-            TuitionInvoice::where('student_detail_id', $this->student->id)
-                ->where('billing_month', 'March 2028')
-                ->first()
-        );
+        $march2028Invoice = TuitionInvoice::where('student_detail_id', $this->student->id)
+            ->where('billing_month', 'March 2028')
+            ->first();
+        $this->assertNotNull($march2028Invoice);
+        $this->assertNotNull($march2028Invoice->first_reminder_sent_at);
     }
 
     public function test_application_conversion_generates_initial_registration_invoice_before_first_class(): void
@@ -310,6 +308,10 @@ class TuitionAdvanceBillingTest extends TestCase
                 'id'        => 'plink_reg_001',
                 'short_url' => 'https://rzp.io/i/reg001',
                 'status'    => 'created',
+            ], 200),
+            'https://api.msg91.com/api/v5/whatsapp/*' => Http::response([
+                'status' => 'success',
+                'data'   => ['id' => 'wa_reg_001'],
             ], 200),
         ]);
 
@@ -359,5 +361,138 @@ class TuitionAdvanceBillingTest extends TestCase
         $this->assertEquals('2027-01-15', $regInvoice->due_date->toDateString());
         $this->assertGreaterThan(0, (float) $regInvoice->total_amount);
         $this->assertEquals('https://rzp.io/i/reg001', $regInvoice->payment_url);
+        $this->assertNotNull($regInvoice->first_reminder_sent_at);
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), 'api.msg91.com/api/v5/whatsapp')
+                && data_get($request->data(), 'payload.template.name') === 'monthly_payment_reminder_first_reminder'
+                && data_get($request->data(), 'payload.template.to_and_components.0.to.0') === '919811112222';
+        });
+    }
+
+    public function test_single_subject_conversion_auto_sends_first_whatsapp_reminder(): void
+    {
+        Http::fake([
+            'https://api.razorpay.com/v1/payment_links' => Http::response([
+                'id'        => 'plink_subj_001',
+                'short_url' => 'https://rzp.io/i/subj001',
+                'status'    => 'created',
+            ], 200),
+            'https://api.msg91.com/api/v5/whatsapp/*' => Http::response([
+                'status' => 'success',
+                'data'   => ['id' => 'wa_subj_001'],
+            ], 200),
+        ]);
+
+        Carbon::setTestNow(Carbon::create(2027, 1, 15, 11, 0, 0, 'Asia/Kolkata'));
+
+        $application = Application::create([
+            'application_code' => 'RSAPP-TEST-002',
+            'student_name'     => 'Aman Gupta',
+            'parent_name'      => 'Mr. Gupta',
+            'phone_number'     => '9822223333',
+            'email'            => 'aman@radiclestudy.test',
+            'curriculum'       => 'CBSE',
+            'grade'            => '10',
+            'location'         => 'Delhi',
+            'country'          => 'India',
+            'course_type'      => '1-on-1',
+            'subjects'         => 'Physics',
+            'status'           => 'new',
+            'payment_status'   => 'unpaid',
+        ]);
+
+        $this->actingAs($this->adminUser)
+            ->post(route('admin.application.subject_convert_tuition', $application->id), [
+                'subject'    => 'Physics',
+                'faculty_id' => $this->faculty->id,
+                'hourly_fee' => 600,
+                'batch_id'   => 'individual',
+                'schedules'  => [
+                    ['day' => 'Friday', 'time_slot' => '10:00 - 12:00'],
+                ],
+            ])
+            ->assertRedirect(route('admin.application.show', $application->id));
+
+        $application->refresh();
+        $regInvoice = TuitionInvoice::where('student_detail_id', $application->student_detail_id)
+            ->where('billing_month', 'January 2027')
+            ->first();
+
+        $this->assertNotNull($regInvoice);
+        $this->assertEquals('https://rzp.io/i/subj001', $regInvoice->payment_url);
+        $this->assertNotNull($regInvoice->first_reminder_sent_at);
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), 'api.msg91.com/api/v5/whatsapp')
+                && data_get($request->data(), 'payload.template.name') === 'monthly_payment_reminder_first_reminder'
+                && data_get($request->data(), 'payload.template.to_and_components.0.to.0') === '919822223333';
+        });
+    }
+
+    public function test_last_day_of_month_conversion_without_same_day_class_sends_next_month_first_reminder(): void
+    {
+        Http::fake([
+            'https://api.razorpay.com/v1/payment_links' => Http::response([
+                'id'        => 'plink_eom_001',
+                'short_url' => 'https://rzp.io/i/eom001',
+                'status'    => 'created',
+            ], 200),
+            'https://api.msg91.com/api/v5/whatsapp/*' => Http::response([
+                'status' => 'success',
+                'data'   => ['id' => 'wa_eom_001'],
+            ], 200),
+        ]);
+
+        // 2027-01-31 is a Sunday (last day of January). Schedule is Monday/Wednesday, so Jan has ₹0 due.
+        Carbon::setTestNow(Carbon::create(2027, 1, 31, 15, 0, 0, 'Asia/Kolkata'));
+
+        $application = Application::create([
+            'application_code' => 'RSAPP-TEST-003',
+            'student_name'     => 'Neha Nair',
+            'parent_name'      => 'Mrs. Nair',
+            'phone_number'     => '9833334444',
+            'email'            => 'neha@radiclestudy.test',
+            'curriculum'       => 'CBSE',
+            'grade'            => '10',
+            'location'         => 'Kochi',
+            'country'          => 'India',
+            'course_type'      => '1-on-1',
+            'subjects'         => 'Chemistry',
+            'status'           => 'new',
+            'payment_status'   => 'unpaid',
+        ]);
+
+        $this->actingAs($this->adminUser)
+            ->post(route('admin.application.convert_tuition', $application->id), [
+                'subjects_data' => [
+                    'Chemistry' => [
+                        'faculty_id' => $this->faculty->id,
+                        'hourly_fee' => 500,
+                        'batch_id'   => 'individual',
+                        'schedules'  => [
+                            ['day' => 'Monday', 'time_slot' => '10:00 - 12:00'],
+                            ['day' => 'Wednesday', 'time_slot' => '10:00 - 12:00'],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('admin.application.show', $application->id));
+
+        $application->refresh();
+        $febInvoice = TuitionInvoice::where('student_detail_id', $application->student_detail_id)
+            ->where('billing_month', 'February 2027')
+            ->first();
+
+        $this->assertNotNull($febInvoice);
+        $this->assertEquals('monthly_advance', $febInvoice->invoice_type);
+        $this->assertEquals('https://rzp.io/i/eom001', $febInvoice->payment_url);
+        $this->assertNotNull($febInvoice->first_reminder_sent_at);
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), 'api.msg91.com/api/v5/whatsapp')
+                && data_get($request->data(), 'payload.template.name') === 'monthly_payment_reminder_first_reminder'
+                && data_get($request->data(), 'payload.template.to_and_components.0.to.0') === '919833334444';
+        });
     }
 }

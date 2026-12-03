@@ -28,6 +28,12 @@ class StudentAuth extends Model
     ];
 
     /**
+     * In-memory only temporary plaintext password for immediate onboarding email dispatch.
+     * Never persisted to the database.
+     */
+    public ?string $temporaryPlainPassword = null;
+
+    /**
      * Get the student detail associated with this authentication record.
      */
     public function studentDetail()
@@ -73,8 +79,14 @@ class StudentAuth extends Model
 
             // Ensure linked user exists
             if (!$existing->user_id || !$existing->user) {
-                $user = self::createOrSyncUser($student, $existing->plain_password ?? self::generateRandomPassword());
-                $existing->update(['user_id' => $user->id]);
+                $newPass = self::generateRandomPassword();
+                $user = self::createOrSyncUser($student, $newPass);
+                $existing->update([
+                    'user_id'        => $user->id,
+                    'password'       => Hash::make($newPass),
+                    'plain_password' => null,
+                ]);
+                $existing->temporaryPlainPassword = $newPass;
             }
 
             return $existing;
@@ -93,15 +105,18 @@ class StudentAuth extends Model
         // 3. Create or find linked user in users table
         $user = self::createOrSyncUser($student, $plainPassword);
 
-        // 4. Create student_auth record
-        return self::create([
+        // 4. Create student_auth record (do not persist plaintext password in DB)
+        $authRecord = self::create([
             'student_detail_id' => $student->id,
             'user_id'           => $user ? $user->id : null,
             'username'          => $username,
             'password'          => $hashedPassword,
-            'plain_password'    => $plainPassword,
+            'plain_password'    => null,
             'status'            => $student->status ?? 'active',
         ]);
+        $authRecord->temporaryPlainPassword = $plainPassword;
+
+        return $authRecord;
     }
 
     /**

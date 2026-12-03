@@ -190,18 +190,15 @@ class AuthController extends Controller
             }
         }
 
-        // 2. Check if login matches Student enrollment number in student_details
+        // 2. Check if login matches Student enrollment number in student_details (only if already provisioned)
         if (!$authenticated) {
             $studentDetail = StudentDetail::where('enrollment_number', $loginInput)
                 ->orWhere('enrollment_number', strtoupper($loginInput))
                 ->first();
 
-            if ($studentDetail) {
-                $authRecord = $studentDetail->studentAuth ?? StudentAuth::createCredentialsForStudent($studentDetail);
-                if ($authRecord && $authRecord->user) {
-                    if (Auth::attempt(['id' => $authRecord->user_id, 'password' => $password], $remember)) {
-                        $authenticated = true;
-                    }
+            if ($studentDetail && $studentDetail->studentAuth && $studentDetail->studentAuth->user) {
+                if (Auth::attempt(['id' => $studentDetail->studentAuth->user_id, 'password' => $password], $remember)) {
+                    $authenticated = true;
                 }
             }
         }

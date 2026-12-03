@@ -27,7 +27,7 @@ class SendMonthlyTuitionReminders extends Command
      *
      * @var string
      */
-    protected $description = 'Generate next month advance invoices on the last day of the month and dispatch WhatsApp reminders (5th 1st, 10th 2nd, 12th final)';
+    protected $description = 'Generate next month advance invoices and send 1st reminder on the last day of the month, then 2nd reminder on 5th and final reminder on 7th';
 
     /**
      * Execute the console command.
@@ -44,25 +44,22 @@ class SendMonthlyTuitionReminders extends Command
 
         if ($type === 'auto') {
             if ($today->isLastOfMonth()) {
-                $type  = 'generate';
+                $type  = 'first';
                 $month = $monthOpt ?: $today->copy()->addMonthNoOverflow()->format('F Y');
             } elseif ($dayOfMonth === 5) {
-                $type  = 'first';
-                $month = $monthOpt ?: $today->format('F Y');
-            } elseif ($dayOfMonth === 10) {
                 $type  = 'second';
                 $month = $monthOpt ?: $today->format('F Y');
-            } elseif ($dayOfMonth === 12) {
+            } elseif ($dayOfMonth === 7) {
                 $type  = 'final';
                 $month = $monthOpt ?: $today->format('F Y');
             } else {
-                $this->info("Today is {$today->format('d M Y')}. Automated schedule runs on the last day of the month (generate next month's invoice), 5th (1st reminder), 10th (2nd reminder), and 12th (final reminder). Use --type=generate, --type=first, --type=second, or --type=final to force run.");
+                $this->info("Today is {$today->format('d M Y')}. Automated schedule runs on the last day of the month (generate next month's invoice & send 1st reminder), 5th (2nd reminder), and 7th (final reminder). Use --type=generate, --type=first, --type=second, or --type=final to force run.");
                 return Command::SUCCESS;
             }
         } else {
             if ($monthOpt) {
                 $month = $monthOpt;
-            } elseif ($type === 'generate') {
+            } elseif ($type === 'generate' || ($type === 'first' && $today->isLastOfMonth())) {
                 $month = $today->copy()->addMonthNoOverflow()->format('F Y');
             } else {
                 $month = $today->format('F Y');
@@ -136,7 +133,7 @@ class SendMonthlyTuitionReminders extends Command
     }
 
     /**
-     * 1st Reminder (5th of the Month):
+     * 1st Reminder (Last Day of Previous Month):
      * Ensures advance invoice & Razorpay link are synced and dispatches 1st WhatsApp reminder.
      */
     protected function runFirstReminders(
@@ -145,7 +142,7 @@ class SendMonthlyTuitionReminders extends Command
         RazorpayService $razorpayService,
         Msg91WhatsAppService $whatsAppService
     ) {
-        $this->info("--- Dispatching 1st Monthly Tuition Reminders (5th) for {$month} ---");
+        $this->info("--- Dispatching 1st Monthly Tuition Reminders (Month-End) for {$month} ---");
 
         $students = StudentDetail::whereHas('tuitionSubjects', function ($q) {
             $q->where('status', 'active');
@@ -198,7 +195,7 @@ class SendMonthlyTuitionReminders extends Command
     }
 
     /**
-     * 2nd Reminder (10th of the Month) & Final Reminder (12th of the Month):
+     * 2nd Reminder (5th of the Month) & Final Reminder (7th of the Month):
      * Finds unpaid invoices for the billing month and dispatches the corresponding reminder.
      */
     protected function runInvoiceStageReminder(
@@ -206,7 +203,7 @@ class SendMonthlyTuitionReminders extends Command
         string $stage,
         Msg91WhatsAppService $whatsAppService
     ) {
-        $label = $stage === 'final' ? 'Final (12th)' : '2nd (10th)';
+        $label = $stage === 'final' ? 'Final (7th)' : '2nd (5th)';
         $this->info("--- Dispatching {$label} Monthly Tuition Reminders for {$month} ---");
 
         $invoices = TuitionInvoice::with(['studentDetail', 'items'])

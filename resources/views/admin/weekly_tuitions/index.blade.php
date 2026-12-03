@@ -1217,7 +1217,12 @@
         if (submitBtn) submitBtn.disabled = true;
         if (spinner) spinner.classList.remove('d-none');
 
-        container.innerHTML = '<div class="text-center py-3 text-muted fs-13"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Checking availability for ' + (dateInput.value || 'selected date') + '...</div>';
+        container.innerHTML = '';
+        const loadingWrap = document.createElement('div');
+        loadingWrap.className = 'text-center py-3 text-muted fs-13';
+        loadingWrap.innerHTML = '<div class="spinner-border spinner-border-sm text-primary me-2"></div>';
+        loadingWrap.appendChild(document.createTextNode('Checking availability for ' + (dateInput.value || 'selected date') + '...'));
+        container.appendChild(loadingWrap);
 
         fetch(endpoint + '?date=' + encodeURIComponent(dateInput.value), {
             headers: {
@@ -1229,7 +1234,11 @@
         .then(data => {
             if (spinner) spinner.classList.add('d-none');
             if (!data.success) {
-                container.innerHTML = '<div class="alert alert-danger py-2 fs-12 mb-0">' + (data.message || 'Failed to load availability.') + '</div>';
+                container.innerHTML = '';
+                const errDiv = document.createElement('div');
+                errDiv.className = 'alert alert-danger py-2 fs-12 mb-0';
+                errDiv.textContent = data.message || 'Failed to load availability.';
+                container.appendChild(errDiv);
                 return;
             }
 

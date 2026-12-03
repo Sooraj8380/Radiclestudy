@@ -140,7 +140,7 @@
                         </div>
 
                         <!-- Existing File Card if present -->
-                        @if ($note->file_path)
+                        @if ($note->hasStoredFile())
                             <div class="p-3 bg-white rounded-3 border mb-3 d-flex align-items-center justify-content-between">
                                 <div class="d-flex align-items-center">
                                     <div class="avatar avatar-md bg-light rounded me-3 d-flex align-items-center justify-content-center">
@@ -154,7 +154,7 @@
                                     </div>
                                 </div>
                                 <div class="d-flex gap-2">
-                                    <a href="{{ asset($note->file_path) }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                                    <a href="{{ route('admin.notes.preview', $note->id) }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">
                                         <i class="ti ti-eye me-1"></i>Preview
                                     </a>
                                     <a href="{{ route('admin.notes.download', $note->id) }}" class="btn btn-sm btn-outline-success">

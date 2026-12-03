@@ -43,10 +43,9 @@ class StudentAttendanceController extends Controller
                 ])->first();
         }
 
-        // 3. Enrollment number / name fallback
+        // 3. Enrollment number fallback only (never match by non-unique student_name)
         if (!$studentDetail) {
             $studentDetail = StudentDetail::where('enrollment_number', $user->name)
-                ->orWhere('student_name', $user->name)
                 ->with([
                     'studentAuth',
                     'tuitionSubjects.faculty.user',
@@ -110,8 +109,10 @@ class StudentAttendanceController extends Controller
             $sessionQuery = DailyClassSession::query()
                 ->where(function ($q) use ($subject, $subjectBatchIds) {
                     if (!empty($subjectBatchIds)) {
-                        $q->whereIn('batch_id', $subjectBatchIds)
-                          ->orWhere('tuition_subject_id', $subject->id);
+                        $q->where(function ($bq) use ($subjectBatchIds) {
+                            $bq->whereIn('batch_id', $subjectBatchIds)
+                               ->where('is_extra_hour', false);
+                        })->orWhere('tuition_subject_id', $subject->id);
                     } else {
                         $q->where('tuition_subject_id', $subject->id);
                     }
@@ -246,8 +247,10 @@ class StudentAttendanceController extends Controller
         $calendarSessionQuery = DailyClassSession::query()
             ->where(function ($q) use ($calendarSubjectIds, $allCalendarBatchIds) {
                 if (!empty($allCalendarBatchIds)) {
-                    $q->whereIn('batch_id', $allCalendarBatchIds)
-                      ->orWhereIn('tuition_subject_id', $calendarSubjectIds);
+                    $q->where(function ($bq) use ($allCalendarBatchIds) {
+                        $bq->whereIn('batch_id', $allCalendarBatchIds)
+                           ->where('is_extra_hour', false);
+                    })->orWhereIn('tuition_subject_id', $calendarSubjectIds);
                 } else {
                     $q->whereIn('tuition_subject_id', $calendarSubjectIds);
                 }

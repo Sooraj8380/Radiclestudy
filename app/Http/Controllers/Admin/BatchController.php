@@ -543,7 +543,12 @@ class BatchController extends Controller
      */
     public function show($id)
     {
-        $batch = Batch::with(['faculty.user', 'tuitionSubjects.studentDetail', 'tuitionSubjects.application.studentDetail'])->findOrFail($id);
+        $batch = Batch::with([
+            'faculty.user',
+            'tuitionSubjects.studentDetail',
+            'tuitionSubjects.application.studentDetail',
+            'tuitionSubjects.extraHourAssignments',
+        ])->findOrFail($id);
 
         // Fetch eligible tuition subjects with matching curriculum, grade, and subject who are not yet in this batch
         $eligibleStudents = TuitionSubject::with(['studentDetail', 'application.studentDetail'])

@@ -21,8 +21,8 @@ class Kernel extends ConsoleKernel
         // Check and send automated WhatsApp 3-hour prior demo meeting links to students
         $schedule->command('demo:send-3hour-reminders')->everyFifteenMinutes();
 
-        // Automated monthly tuition billing: generate next month invoice on last day of month,
-        // 1st reminder on 5th, 2nd reminder on 10th, final reminder on 12th
+        // Automated monthly tuition billing: generate next month invoice & send 1st reminder on last day of month,
+        // 2nd reminder on 5th, final reminder on 7th
         $schedule->command('tuition:send-payment-reminders')
             ->dailyAt('10:00')
             ->timezone('Asia/Kolkata');

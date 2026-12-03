@@ -159,6 +159,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::put('/admin/study-materials/{id}', [NoteController::class, 'update'])->name('admin.study-materials.update');
         Route::delete('/admin/study-materials/{id}', [NoteController::class, 'destroy'])->name('admin.study-materials.destroy');
         Route::patch('/admin/study-materials/{id}/toggle-status', [NoteController::class, 'toggleStatus'])->name('admin.study-materials.toggle-status');
+        Route::get('/admin/study-materials/{id}/preview', [NoteController::class, 'preview'])->name('admin.study-materials.preview');
         Route::get('/admin/study-materials/{id}/download', [NoteController::class, 'download'])->name('admin.study-materials.download');
 
         Route::get('/admin/notes', [NoteController::class, 'index'])->name('admin.notes.index');
@@ -168,6 +169,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::put('/admin/notes/{id}', [NoteController::class, 'update'])->name('admin.notes.update');
         Route::delete('/admin/notes/{id}', [NoteController::class, 'destroy'])->name('admin.notes.destroy');
         Route::patch('/admin/notes/{id}/toggle-status', [NoteController::class, 'toggleStatus'])->name('admin.notes.toggle-status');
+        Route::get('/admin/notes/{id}/preview', [NoteController::class, 'preview'])->name('admin.notes.preview');
         Route::get('/admin/notes/{id}/download', [NoteController::class, 'download'])->name('admin.notes.download');
 
         // Faculty Routes
@@ -452,8 +454,10 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
 
         // Study Materials & Notes (Curriculum, Grade & Subject Scoped)
         Route::get('/study-materials', [FacultyNoteController::class, 'index'])->name('study-materials.index');
+        Route::get('/study-materials/{id}/preview', [FacultyNoteController::class, 'preview'])->name('study-materials.preview');
         Route::get('/study-materials/{id}/download', [FacultyNoteController::class, 'download'])->name('study-materials.download');
         Route::get('/notes', [FacultyNoteController::class, 'index'])->name('notes.index');
+        Route::get('/notes/{id}/preview', [FacultyNoteController::class, 'preview'])->name('notes.preview');
         Route::get('/notes/{id}/download', [FacultyNoteController::class, 'download'])->name('notes.download');
 
         // Faculty Class Notes (Upload notes for Batches and 1-on-1 Tuitions)
@@ -463,6 +467,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::get('/class-notes/{id}/edit', [FacultyClassNoteController::class, 'edit'])->name('class-notes.edit');
         Route::put('/class-notes/{id}', [FacultyClassNoteController::class, 'update'])->name('class-notes.update');
         Route::delete('/class-notes/{id}', [FacultyClassNoteController::class, 'destroy'])->name('class-notes.destroy');
+        Route::get('/class-notes/{id}/preview', [FacultyClassNoteController::class, 'preview'])->name('class-notes.preview');
         Route::get('/class-notes/{id}/download', [FacultyClassNoteController::class, 'download'])->name('class-notes.download');
         Route::get('/layout', [LayoutController::class, 'faculty_index'])->name('layout.preview');
     });
@@ -509,12 +514,15 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
 
         // Study Materials & Notes (scoped to enrolled subjects)
         Route::get('/study-materials', [StudentPortalController::class, 'notes'])->name('study-materials.index');
+        Route::get('/study-materials/{id}/preview', [StudentPortalController::class, 'previewNote'])->name('study-materials.preview');
         Route::get('/study-materials/{id}/download', [StudentPortalController::class, 'downloadNote'])->name('study-materials.download');
         Route::get('/notes', [StudentPortalController::class, 'notes'])->name('notes.index');
+        Route::get('/notes/{id}/preview', [StudentPortalController::class, 'previewNote'])->name('notes.preview');
         Route::get('/notes/{id}/download', [StudentPortalController::class, 'downloadNote'])->name('notes.download');
 
         // Faculty Class Notes for Students (Scoped to enrolled batches & 1-on-1 tuitions)
         Route::get('/class-notes', [StudentPortalController::class, 'classNotes'])->name('class-notes.index');
+        Route::get('/class-notes/{id}/preview', [StudentPortalController::class, 'previewClassNote'])->name('class-notes.preview');
         Route::get('/class-notes/{id}/download', [StudentPortalController::class, 'downloadClassNote'])->name('class-notes.download');
 
         // Student Logout

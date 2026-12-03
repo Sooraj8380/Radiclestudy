@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use App\Services\Msg91EmailService;
 
 class StudentDetailController extends Controller
@@ -182,7 +183,12 @@ class StudentDetailController extends Controller
             'country'      => 'nullable|string|max:255',
             'timezone'     => 'nullable|string|max:255',
             'status'       => 'required|string|in:active,inactive,completed',
-            'password'     => 'nullable|string|min:6|max:255',
+            'password'     => [
+                'nullable',
+                'string',
+                'max:255',
+                PasswordRule::min(8)->letters()->mixedCase()->numbers()->symbols(),
+            ],
         ]);
 
         // 1. Update Student Details
@@ -207,12 +213,12 @@ class StudentDetailController extends Controller
             $studentAuth = StudentAuth::createCredentialsForStudent($student);
         }
 
-        // 3. Update Credentials & Password in student_auth and users table
+        // 3. Update Credentials & Password in student_auth and users table (never persist plaintext)
         if ($request->filled('password')) {
             $newPassword = $request->input('password');
             $studentAuth->update([
                 'password'       => Hash::make($newPassword),
-                'plain_password' => $newPassword,
+                'plain_password' => null,
                 'status'         => $validated['status'],
             ]);
 
@@ -366,11 +372,11 @@ class StudentDetailController extends Controller
     }
 
     /**
-     * Manually resend credentials email to the student.
+     * Reset student's password to a fresh CSPRNG temporary password and email credentials.
      */
     public function resendCredentials($id)
     {
-        $student = StudentDetail::with('studentAuth')->findOrFail($id);
+        $student = StudentDetail::with('studentAuth.user')->findOrFail($id);
 
         if (empty($student->email)) {
             return redirect()->back()->with('error', 'Student does not have an email address configured.');
@@ -378,11 +384,12 @@ class StudentDetailController extends Controller
 
         $studentAuth = $student->studentAuth ?? StudentAuth::createCredentialsForStudent($student);
 
-        if (empty($studentAuth->plain_password)) {
-            $newPassword = StudentAuth::generateRandomPassword();
+        // Always generate a fresh temporary password rather than storing or reading plaintext passwords
+        $newPassword = $studentAuth->temporaryPlainPassword ?: StudentAuth::generateRandomPassword();
+        if (!$studentAuth->temporaryPlainPassword) {
             $studentAuth->update([
                 'password'       => Hash::make($newPassword),
-                'plain_password' => $newPassword,
+                'plain_password' => null,
             ]);
             if ($studentAuth->user) {
                 $studentAuth->user->update(['password' => Hash::make($newPassword)]);
@@ -394,7 +401,7 @@ class StudentDetailController extends Controller
             email: $student->email,
             name: $student->student_name ?: ($student->parent_name ?: 'Student'),
             username: $studentAuth->username,
-            password: $studentAuth->plain_password
+            password: $newPassword
         );
 
         if ($result['success'] ?? false) {

@@ -41,10 +41,9 @@ class CancelledClassController extends Controller
                 ])->first();
         }
 
-        // 3. Enrollment number / name fallback
+        // 3. Enrollment number fallback only (never match by non-unique student_name)
         if (!$studentDetail) {
             $studentDetail = StudentDetail::where('enrollment_number', $user->name)
-                ->orWhere('student_name', $user->name)
                 ->with([
                     'studentAuth',
                     'tuitionSubjects.faculty.user',
@@ -81,11 +80,15 @@ class CancelledClassController extends Controller
             $q->where(function ($sub) use ($tuitionSubjectIds, $batchIds) {
                 if (!empty($tuitionSubjectIds) && !empty($batchIds)) {
                     $sub->whereIn('tuition_subject_id', $tuitionSubjectIds)
-                        ->orWhereIn('batch_id', $batchIds);
+                        ->orWhere(function ($bq) use ($batchIds) {
+                            $bq->whereIn('batch_id', $batchIds)
+                               ->where('is_extra_hour', false);
+                        });
                 } elseif (!empty($tuitionSubjectIds)) {
                     $sub->whereIn('tuition_subject_id', $tuitionSubjectIds);
                 } elseif (!empty($batchIds)) {
-                    $sub->whereIn('batch_id', $batchIds);
+                    $sub->whereIn('batch_id', $batchIds)
+                        ->where('is_extra_hour', false);
                 } else {
                     $sub->whereRaw('1 = 0');
                 }

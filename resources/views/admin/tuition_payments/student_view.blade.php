@@ -207,13 +207,13 @@
                     @if($invoice)
                         <div class="mt-2 pt-2 border-top d-flex flex-wrap gap-1.5 fs-11">
                             <span class="badge {{ $invoice->first_reminder_sent_at ? 'bg-info-subtle text-info border border-info-subtle' : 'bg-light text-muted border' }}">
-                                1st (5th): {{ $invoice->first_reminder_sent_at ? $invoice->first_reminder_sent_at->format('d M') : 'Pending' }}
+                                1st (Last Day): {{ $invoice->first_reminder_sent_at ? $invoice->first_reminder_sent_at->format('d M') : 'Pending' }}
                             </span>
                             <span class="badge {{ $invoice->second_reminder_sent_at ? 'bg-warning-subtle text-warning border border-warning-subtle' : 'bg-light text-muted border' }}">
-                                2nd (10th): {{ $invoice->second_reminder_sent_at ? $invoice->second_reminder_sent_at->format('d M') : 'Pending' }}
+                                2nd (5th): {{ $invoice->second_reminder_sent_at ? $invoice->second_reminder_sent_at->format('d M') : 'Pending' }}
                             </span>
                             <span class="badge {{ $invoice->final_reminder_sent_at ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-light text-muted border' }}">
-                                Final (12th): {{ $invoice->final_reminder_sent_at ? $invoice->final_reminder_sent_at->format('d M') : 'Pending' }}
+                                Final (7th): {{ $invoice->final_reminder_sent_at ? $invoice->final_reminder_sent_at->format('d M') : 'Pending' }}
                             </span>
                         </div>
                     @endif
@@ -306,29 +306,29 @@
                             <a href="{{ route('admin.payments.invoice.view', ['id' => $student->id, 'month' => $selectedMonth]) }}" target="_blank" class="btn btn-outline-secondary btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5">
                                 <i class="ti ti-file-text fs-18"></i> View Invoice
                             </a>
-                            <!-- Send 1st Reminder (Scheduled 5th of month) -->
+                            <!-- Send 1st Reminder (Scheduled last day of previous month) -->
                             <form action="{{ route('admin.payments.send_first_reminder', $student->id) }}" method="POST" class="d-inline">
                                 @csrf
                                 <input type="hidden" name="month" value="{{ $selectedMonth }}">
-                                <button type="submit" class="btn btn-info text-white btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" title="Dispatch 1st monthly payment reminder via MSG91 WhatsApp (Auto-scheduled on 5th)">
+                                <button type="submit" class="btn btn-info text-white btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" title="Dispatch 1st monthly payment reminder via MSG91 WhatsApp (Auto-scheduled on last day of previous month)">
                                     <i class="ti ti-bell-ringing fs-18"></i> Send 1st Reminder
                                 </button>
                             </form>
 
-                            <!-- Send 2nd Reminder (Scheduled 10th of month) -->
+                            <!-- Send 2nd Reminder (Scheduled 5th of month) -->
                             <form action="{{ route('admin.payments.send_second_reminder', $student->id) }}" method="POST" class="d-inline">
                                 @csrf
                                 <input type="hidden" name="month" value="{{ $selectedMonth }}">
-                                <button type="submit" class="btn btn-warning text-dark btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" title="Dispatch 2nd monthly payment reminder via MSG91 WhatsApp (Auto-scheduled on 10th)">
+                                <button type="submit" class="btn btn-warning text-dark btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" title="Dispatch 2nd monthly payment reminder via MSG91 WhatsApp (Auto-scheduled on 5th)">
                                     <i class="ti ti-alert-triangle fs-18"></i> Send 2nd Reminder
                                 </button>
                             </form>
 
-                            <!-- Send Final Reminder (Scheduled 12th of month) -->
+                            <!-- Send Final Reminder (Scheduled 7th of month) -->
                             <form action="{{ route('admin.payments.send_final_reminder', $student->id) }}" method="POST" class="d-inline">
                                 @csrf
                                 <input type="hidden" name="month" value="{{ $selectedMonth }}">
-                                <button type="submit" class="btn btn-danger btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" title="Dispatch Final monthly payment reminder via MSG91 WhatsApp (Auto-scheduled on 12th)">
+                                <button type="submit" class="btn btn-danger btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" title="Dispatch Final monthly payment reminder via MSG91 WhatsApp (Auto-scheduled on 7th)">
                                     <i class="ti ti-urgent fs-18"></i> Send Final Reminder
                                 </button>
                             </form>
@@ -461,15 +461,24 @@
 
                                 <!-- Action: Edit Rate & Joined Date -->
                                 <td class="text-center">
-                                    <button type="button" 
-                                            class="btn btn-sm btn-outline-secondary btn-edit-rate"
-                                            data-id="{{ $c->id }}"
-                                            data-name="{{ $c->subjects }}"
-                                            data-rate="{{ $c->hourly_fee }}"
-                                            data-joined="{{ $c->joined_date ? $c->joined_date->format('Y-m-d') : '' }}"
-                                            title="Edit Hourly Rate & Joined Date">
-                                        <i class="ti ti-edit me-1"></i> Edit Rate
-                                    </button>
+                                    @if($c->is_rate_locked)
+                                        <button type="button"
+                                                class="btn btn-sm btn-light text-muted border"
+                                                disabled
+                                                title="Payment is already done for {{ $selectedMonth }}. Rate cannot be changed.">
+                                            <i class="ti ti-lock me-1"></i> Rate Locked
+                                        </button>
+                                    @else
+                                        <button type="button" 
+                                                class="btn btn-sm btn-outline-secondary btn-edit-rate"
+                                                data-id="{{ $c->id }}"
+                                                data-name="{{ $c->subjects }}"
+                                                data-rate="{{ $c->hourly_fee }}"
+                                                data-joined="{{ $c->joined_date ? $c->joined_date->format('Y-m-d') : '' }}"
+                                                title="Edit Hourly Rate & Joined Date">
+                                            <i class="ti ti-edit me-1"></i> Edit Rate
+                                        </button>
+                                    @endif
                                 </td>
                             </tr>
                         @empty
@@ -669,6 +678,7 @@
             <form action="" method="POST" id="editRateForm">
                 @csrf
                 @method('PATCH')
+                <input type="hidden" name="month" value="{{ $selectedMonth }}">
                 <div class="modal-body p-4 text-start">
                     <div class="mb-3">
                         <label class="form-label fw-bold fs-13 text-dark">Course / Subject</label>

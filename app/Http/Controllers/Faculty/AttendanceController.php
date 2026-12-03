@@ -454,6 +454,17 @@ class AttendanceController extends Controller
             'topics_covered' => 'nullable|string|max:1000',
         ]);
 
+        $enrolledIds = $session->getEnrolledStudents()->pluck('id')->map(fn($v) => (int) $v)->all();
+        $submittedIds = array_map('intval', array_keys($validated['attendance'] ?? []));
+        $unauthorizedIds = array_diff($submittedIds, $enrolledIds);
+        if (!empty($unauthorizedIds)) {
+            $errMsg = 'Attendance payload contains students not enrolled in this class session.';
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $errMsg], 422);
+            }
+            return back()->with('error', $errMsg)->withInput();
+        }
+
         DB::beginTransaction();
         try {
             $attendanceData = $validated['attendance'] ?? [];
@@ -763,8 +774,8 @@ class AttendanceController extends Controller
 
             // Header info
             fputcsv($handle, ['RADICLE STUDY - STUDENT ATTENDANCE SHEET']);
-            fputcsv($handle, ['Student Name', $student->student_name]);
-            fputcsv($handle, ['Enrollment No', $student->enrollment_number]);
+            fputcsv($handle, ['Student Name', $this->sanitizeCsvCell($student->student_name)]);
+            fputcsv($handle, ['Enrollment No', $this->sanitizeCsvCell($student->enrollment_number)]);
             fputcsv($handle, ['Month / Period', Carbon::parse($month . '-01')->format('F Y')]);
             fputcsv($handle, ['Total Conducted Classes', $stats['total_conducted']]);
             fputcsv($handle, ['Present Classes', $stats['present_count']]);
@@ -783,12 +794,12 @@ class AttendanceController extends Controller
                 fputcsv($handle, [
                     $s->session_date->format('Y-m-d'),
                     $s->day ?? $s->session_date->format('l'),
-                    $s->time_slot ?? "{$s->start_time} - {$s->end_time}",
-                    $s->title,
-                    $s->subject ?? 'N/A',
+                    $this->sanitizeCsvCell($s->time_slot ?? "{$s->start_time} - {$s->end_time}"),
+                    $this->sanitizeCsvCell($s->title),
+                    $this->sanitizeCsvCell($s->subject ?? 'N/A'),
                     $status,
-                    $remarks,
-                    $s->topics_covered ?? '',
+                    $this->sanitizeCsvCell($remarks),
+                    $this->sanitizeCsvCell($s->topics_covered ?? ''),
                 ]);
             }
 
@@ -797,6 +808,18 @@ class AttendanceController extends Controller
             'Content-Type' => 'text/csv',
             'Content-Disposition' => "attachment; filename=\"{$filename}\"",
         ]);
+    }
+
+    /**
+     * Neutralize spreadsheet formula injection characters in CSV exports.
+     */
+    protected function sanitizeCsvCell(?string $value): string
+    {
+        $str = (string) ($value ?? '');
+        if ($str !== '' && preg_match('/^\s*[=+\-@\t\r]/', $str)) {
+            return "'" . $str;
+        }
+        return $str;
     }
 }
 

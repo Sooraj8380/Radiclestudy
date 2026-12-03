@@ -9,7 +9,7 @@
                 <i class="ti ti-alert-triangle text-danger fs-24"></i> Tuition Payment Notifications
             </h4>
             <p class="text-muted fs-13 mb-0">
-                Listing enrolled students who have <strong>not paid tuition fees after the 12th Final Reminder</strong> was sent.
+                Listing enrolled students who have <strong>not paid tuition fees after the 7th Final Reminder</strong> was sent.
             </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -49,7 +49,7 @@
                         </span>
                         <h3 class="fw-bold mb-0 mt-1" style="color: #1F2937; font-size: 1.85rem;">{{ $defaulterCount }}</h3>
                         <small class="fw-semibold fs-11 mt-1 d-inline-flex align-items-center gap-1" style="color: #DC2626;">
-                            <i class="ti ti-clock-exclamation fs-13"></i> Past 12th Final Reminder
+                            <i class="ti ti-clock-exclamation fs-13"></i> Past 7th Final Reminder
                         </small>
                     </div>
                     <div class="avatar avatar-lg rounded-circle d-flex align-items-center justify-content-center" style="width: 52px; height: 52px; background-color: #FEE2E2; color: #DC2626;">
@@ -86,7 +86,7 @@
                         <span class="badge fs-11 fw-semibold" style="background-color: #F3E8FF; color: #7E22CE; border: 1px solid #D8B4FE;">Enforced</span>
                     </div>
                     <p class="fs-12 mb-0 mt-1" style="color: #475569; line-height: 1.5;">
-                        Advance invoices generate on the <strong>last day of the month</strong> (due <strong>1st</strong>). Reminders run on the <strong>5th</strong>, <strong>10th</strong>, and <strong>Final on 12th</strong>. Unpaid accounts after the 12th appear here.
+                        Advance invoices generate and send <strong>1st reminder on the last day of the month</strong> (due <strong>1st</strong>). Follow-ups run on the <strong>5th</strong> (2nd) and <strong>7th</strong> (Final). Unpaid accounts after the 7th appear here.
                     </p>
                 </div>
             </div>
@@ -261,7 +261,7 @@
                                         @endif
 
                                         <!-- Resend WhatsApp button with confirm modal -->
-                                        <form action="{{ route('admin.notifications.payment.resend_reminder', $invoice->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Dispatch final WhatsApp reminder notice to {{ $student?->student_name }}?');">
+                                        <form action="{{ route('admin.notifications.payment.resend_reminder', $invoice->id) }}" method="POST" class="d-inline" data-confirm="Dispatch final WhatsApp reminder notice to {{ $student?->student_name }}?" data-confirm-title="Resend Payment Reminder" data-confirm-btn='<i class="ti ti-send me-1"></i> Resend' data-confirm-btn-class="btn-danger">
                                             @csrf
                                             <button type="submit" class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1" title="Trigger WhatsApp Notice">
                                                 <i class="ti ti-send fs-13"></i>
@@ -284,7 +284,7 @@
                                         <i class="ti ti-circle-check fs-48 text-success d-block mb-2"></i>
                                         <h6 class="fw-bold text-dark">No Payment Defaulters Found</h6>
                                         <p class="text-muted fs-13 mb-3">
-                                            All students are either up to date with their tuition fees, or have not passed the 12th Final Reminder deadline.
+                                            All students are either up to date with their tuition fees, or have not passed the 7th Final Reminder deadline.
                                         </p>
                                         <a href="{{ route('admin.payments.index') }}" class="btn btn-sm btn-primary">
                                             Go to Student Payments Desk

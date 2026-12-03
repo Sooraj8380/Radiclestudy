@@ -156,13 +156,6 @@
                                     <i class="ti ti-user fs-15"></i>
                                 </a>
                             @endif
-                            @if($item->application_id)
-                                <a href="{{ route('admin.application.show', $item->application_id) }}" 
-                                   class="btn btn-icon btn-sm btn-light border text-secondary" 
-                                   title="View Application">
-                                    <i class="ti ti-file-text fs-15"></i>
-                                </a>
-                            @endif
                         </div>
                     </td>
                 </tr>

@@ -2,9 +2,12 @@
 
 namespace Tests\Unit;
 
+use App\Http\Controllers\Faculty\AttendanceController;
 use App\Models\GoogleAccount;
+use App\Models\Note;
 use App\Models\StudentAuth;
 use App\Services\RazorpayService;
+use Illuminate\Support\Facades\Crypt;
 use Tests\TestCase;
 
 class SecurityFixesTest extends TestCase
@@ -62,6 +65,49 @@ class SecurityFixesTest extends TestCase
 
         $generated = StudentAuth::generateRandomPassword();
         $this->assertMatchesRegularExpression('/^RS@[A-Za-z]{5}\d{3}$/', $generated);
+    }
+
+    public function test_google_account_tokens_use_encrypted_casts(): void
+    {
+        $account = new GoogleAccount([
+            'email'         => 'admin@example.com',
+            'access_token'  => 'ya29.plaintext-token',
+            'refresh_token' => '1//plaintext-refresh',
+        ]);
+
+        $rawAttributes = $account->getAttributes();
+        $this->assertNotEquals('ya29.plaintext-token', $rawAttributes['access_token']);
+        $this->assertNotEquals('1//plaintext-refresh', $rawAttributes['refresh_token']);
+        $this->assertEquals('ya29.plaintext-token', Crypt::decryptString($rawAttributes['access_token']));
+        $this->assertEquals('1//plaintext-refresh', Crypt::decryptString($rawAttributes['refresh_token']));
+        $this->assertEquals('ya29.plaintext-token', $account->access_token);
+        $this->assertEquals('1//plaintext-refresh', $account->refresh_token);
+    }
+
+    public function test_private_stored_file_rejects_path_traversal(): void
+    {
+        $note = new Note([
+            'file_path' => '../../.env',
+        ]);
+
+        $this->assertNull($note->resolveStoredPath());
+        $this->assertFalse($note->hasStoredFile());
+    }
+
+    public function test_csv_cell_sanitization_neutralizes_formula_injection(): void
+    {
+        $controller = new class extends AttendanceController {
+            public function exposeSanitize(?string $val): string
+            {
+                return $this->sanitizeCsvCell($val);
+            }
+        };
+
+        $this->assertSame("'=cmd|' /C calc'!A0", $controller->exposeSanitize("=cmd|' /C calc'!A0"));
+        $this->assertSame("'+SUM(1,2)", $controller->exposeSanitize('+SUM(1,2)'));
+        $this->assertSame("'-1+1", $controller->exposeSanitize('-1+1'));
+        $this->assertSame("'@SUM(1,2)", $controller->exposeSanitize('@SUM(1,2)'));
+        $this->assertSame('John Doe', $controller->exposeSanitize('John Doe'));
     }
 }
     

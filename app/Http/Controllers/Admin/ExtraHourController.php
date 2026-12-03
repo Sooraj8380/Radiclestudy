@@ -117,6 +117,51 @@ class ExtraHourController extends Controller
     }
 
     /**
+     * Resolve the assigned batch (preferring explicit batch_id when provided).
+     */
+    protected function resolveAssignedBatch(TuitionSubject $tuitionSubject, ?int $batchId = null): ?Batch
+    {
+        if ($batchId && $tuitionSubject->batches->isNotEmpty()) {
+            $matched = $tuitionSubject->batches->firstWhere('id', $batchId);
+            if ($matched) {
+                return $matched;
+            }
+        }
+        return $tuitionSubject->assigned_batch;
+    }
+
+    /**
+     * Resolve regular weekly schedules from the assigned batch (if batch mode) or tuition subject.
+     */
+    protected function resolveRegularSchedules(TuitionSubject $tuitionSubject, ?Batch $assignedBatch = null): array
+    {
+        if ($assignedBatch) {
+            if ($assignedBatch->relationLoaded('batchSchedules') && $assignedBatch->batchSchedules->isNotEmpty()) {
+                return $assignedBatch->batchSchedules->map(fn($bs) => [
+                    'day'       => $bs->day,
+                    'time_slot' => $bs->time_slot,
+                ])->values()->all();
+            }
+            if (!empty($assignedBatch->schedules) && is_array($assignedBatch->schedules)) {
+                return $assignedBatch->schedules;
+            }
+        }
+
+        if (!empty($tuitionSubject->schedules) && is_array($tuitionSubject->schedules)) {
+            return $tuitionSubject->schedules;
+        }
+
+        if ($tuitionSubject->relationLoaded('tuitionSchedules') && $tuitionSubject->tuitionSchedules->isNotEmpty()) {
+            return $tuitionSubject->tuitionSchedules->map(fn($ts) => [
+                'day'       => $ts->day,
+                'time_slot' => $ts->time_slot,
+            ])->values()->all();
+        }
+
+        return [];
+    }
+
+    /**
      * Display the dedicated Assign Extra Hours page.
      */
     public function assign($tuitionSubjectId, Request $request)
@@ -124,18 +169,25 @@ class ExtraHourController extends Controller
         $tuitionSubject = TuitionSubject::with([
             'studentDetail',
             'faculty.user',
+            'tuitionSchedules',
             'batches.faculty.user',
+            'batches.batchSchedules',
             'extraHourAssignments.dailyClassSessions' => function ($q) {
                 $q->orderBy('session_date', 'asc');
             }
         ])->findOrFail($tuitionSubjectId);
 
         $student = $tuitionSubject->studentDetail;
-        $assignedBatch = $tuitionSubject->assigned_batch;
+        $requestedBatchId = $request->query('batch_id') ? (int) $request->query('batch_id') : null;
+        $assignedBatch = $this->resolveAssignedBatch($tuitionSubject, $requestedBatchId);
+        $backToBatchId = ($requestedBatchId && $assignedBatch && (int) $assignedBatch->id === $requestedBatchId)
+            ? $assignedBatch->id
+            : null;
         $faculty = $assignedBatch ? $assignedBatch->faculty : $tuitionSubject->faculty;
+        $regularSchedules = $this->resolveRegularSchedules($tuitionSubject, $assignedBatch);
 
         $targetWeek = $request->query('week', Carbon::now()->startOfWeek(Carbon::MONDAY)->format('Y-m-d'));
-        $matrix = $this->buildWeeklyAvailabilityMatrix($faculty, $student, $tuitionSubject, $targetWeek);
+        $matrix = $this->buildWeeklyAvailabilityMatrix($faculty, $student, $tuitionSubject, $targetWeek, $assignedBatch);
         $commonHours = Batch::getCommonHours();
 
         return view('admin.extra_hours.assign', compact(
@@ -143,6 +195,8 @@ class ExtraHourController extends Controller
             'student',
             'assignedBatch',
             'faculty',
+            'regularSchedules',
+            'backToBatchId',
             'matrix',
             'commonHours'
         ));
@@ -156,15 +210,18 @@ class ExtraHourController extends Controller
         $tuitionSubject = TuitionSubject::with([
             'studentDetail',
             'faculty.user',
+            'tuitionSchedules',
             'batches.faculty.user',
+            'batches.batchSchedules',
         ])->findOrFail($tuitionSubjectId);
 
         $student = $tuitionSubject->studentDetail;
-        $assignedBatch = $tuitionSubject->assigned_batch;
+        $requestedBatchId = $request->query('batch_id') ? (int) $request->query('batch_id') : null;
+        $assignedBatch = $this->resolveAssignedBatch($tuitionSubject, $requestedBatchId);
         $faculty = $assignedBatch ? $assignedBatch->faculty : $tuitionSubject->faculty;
 
         $targetWeek = $request->query('week', Carbon::now()->startOfWeek(Carbon::MONDAY)->format('Y-m-d'));
-        $matrix = $this->buildWeeklyAvailabilityMatrix($faculty, $student, $tuitionSubject, $targetWeek);
+        $matrix = $this->buildWeeklyAvailabilityMatrix($faculty, $student, $tuitionSubject, $targetWeek, $assignedBatch);
 
         return response()->json($matrix);
     }
@@ -179,11 +236,14 @@ class ExtraHourController extends Controller
         $tuitionSubject = TuitionSubject::with([
             'studentDetail',
             'faculty.user',
+            'tuitionSchedules',
             'batches.faculty.user',
+            'batches.batchSchedules',
         ])->findOrFail($tuitionSubjectId);
 
         $student = $tuitionSubject->studentDetail;
-        $assignedBatch = $tuitionSubject->assigned_batch;
+        $requestedBatchId = $request->input('batch_id') ? (int) $request->input('batch_id') : null;
+        $assignedBatch = $this->resolveAssignedBatch($tuitionSubject, $requestedBatchId);
         $faculty = $assignedBatch ? $assignedBatch->faculty : $tuitionSubject->faculty;
 
         if (!$faculty) {
@@ -199,6 +259,7 @@ class ExtraHourController extends Controller
             'day'                   => 'nullable|string|in:Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday',
             'date'                  => 'nullable|date',
             'notes'                 => 'nullable|string|max:500',
+            'batch_id'              => 'nullable|integer',
         ]);
 
         // Normalize schedules list (supports multi-slot array payload & single slot fallback)
@@ -304,7 +365,11 @@ class ExtraHourController extends Controller
                     ->where('status', '!=', 'cancelled')
                     ->where(function ($q) use ($student) {
                         $q->whereHas('tuitionSubject', fn($tq) => $tq->where('student_detail_id', $student->id))
-                          ->orWhereHas('batch.tuitionSubjects', fn($bq) => $bq->where('tuition_subjects.student_detail_id', $student->id));
+                          ->orWhere(function ($bq) use ($student) {
+                              $bq->where('is_extra_hour', false)
+                                 ->whereHas('batch.tuitionSubjects', fn($btq) => $btq->where('tuition_subjects.student_detail_id', $student->id));
+                          })
+                          ->orWhereHas('dailyClassSessionStudents', fn($sq) => $sq->where('student_detail_id', $student->id));
                     })
                     ->get()
                     ->first(function ($session) use ($timeSlot) {
@@ -393,7 +458,12 @@ class ExtraHourController extends Controller
             ? "as {$totalSessionsCount} one-off session(s) across {$slotsCount} slot(s)"
             : "recurring weekly across {$slotsCount} extra slot(s) (continuing until tuition is completed)";
 
-        return redirect()->route('admin.extra_hours.assign', $tuitionSubject->id)
+        $redirectParams = ['tuitionSubjectId' => $tuitionSubject->id];
+        if (!empty($validated['batch_id']) && $assignedBatch && (int) $assignedBatch->id === (int) $validated['batch_id']) {
+            $redirectParams['batch_id'] = $assignedBatch->id;
+        }
+
+        return redirect()->route('admin.extra_hours.assign', $redirectParams)
             ->with('success', "Successfully scheduled extra hours {$termDesc} with Teacher {$faculty->user->name}!");
     }
 
@@ -449,7 +519,7 @@ class ExtraHourController extends Controller
     /**
      * Helper to build weekly mutual availability matrix.
      */
-    protected function buildWeeklyAvailabilityMatrix(?Faculty $faculty, StudentDetail $student, TuitionSubject $tuitionSubject, ?string $weekStartDate = null): array
+    protected function buildWeeklyAvailabilityMatrix(?Faculty $faculty, StudentDetail $student, TuitionSubject $tuitionSubject, ?string $weekStartDate = null, ?Batch $assignedBatch = null): array
     {
         try {
             $carbonWeekStart = $weekStartDate ? Carbon::parse($weekStartDate)->startOfWeek(Carbon::MONDAY) : Carbon::now()->startOfWeek(Carbon::MONDAY);
@@ -497,9 +567,15 @@ class ExtraHourController extends Controller
             ->where('status', '!=', 'cancelled')
             ->where(function ($q) use ($student) {
                 $q->whereHas('tuitionSubject', fn($tq) => $tq->where('student_detail_id', $student->id))
-                  ->orWhereHas('batch.tuitionSubjects', fn($bq) => $bq->where('tuition_subjects.student_detail_id', $student->id));
+                  ->orWhere(function ($bq) use ($student) {
+                      $bq->where('is_extra_hour', false)
+                         ->whereHas('batch.tuitionSubjects', fn($btq) => $btq->where('tuition_subjects.student_detail_id', $student->id));
+                  })
+                  ->orWhereHas('dailyClassSessionStudents', fn($sq) => $sq->where('student_detail_id', $student->id));
             })
             ->get();
+
+        $regularSchedules = $this->resolveRegularSchedules($tuitionSubject, $assignedBatch);
 
         // Build matrix
         $matrix = [];
@@ -516,8 +592,8 @@ class ExtraHourController extends Controller
 
                 // 1. Check if this slot matches this tuition's existing regular schedule
                 $isRegularClass = false;
-                if (!empty($tuitionSubject->schedules) && is_array($tuitionSubject->schedules)) {
-                    foreach ($tuitionSubject->schedules as $rs) {
+                if (!empty($regularSchedules) && is_array($regularSchedules)) {
+                    foreach ($regularSchedules as $rs) {
                         if (($rs['day'] ?? '') === $dayName && Batch::slotsOverlap($slotString, $rs['time_slot'] ?? '')) {
                             $isRegularClass = true;
                             break;

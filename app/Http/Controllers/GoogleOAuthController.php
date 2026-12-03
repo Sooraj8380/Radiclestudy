@@ -103,7 +103,7 @@ class GoogleOAuthController extends Controller
             return redirect()->route($fallbackRoute)->with('error', 'No authorization code returned from Google.');
         }
 
-        $result = $this->calendarService->handleCallback($code, Auth::id());
+        $result = $this->calendarService->handleCallback($code, Auth::id(), $user->isAdmin());
 
         if (!$result['success']) {
             return redirect()->route($fallbackRoute)->with(
@@ -161,10 +161,13 @@ class GoogleOAuthController extends Controller
         $clientId = trim($request->input('google_client_id'));
         $clientSecret = trim($request->input('google_client_secret'));
 
+        $appUrl = rtrim((string) config('app.url'), '/');
+        $redirectUri = $appUrl !== '' ? ($appUrl . '/google/callback') : url('/google/callback');
+
         $this->updateEnv([
             'GOOGLE_CLIENT_ID'     => $clientId,
             'GOOGLE_CLIENT_SECRET' => $clientSecret,
-            'GOOGLE_REDIRECT_URI'  => url('/google/callback'),
+            'GOOGLE_REDIRECT_URI'  => $redirectUri,
         ]);
 
         return back()->with('success', 'Google API credentials updated successfully! You can now click "Connect Google Account".');

@@ -100,15 +100,15 @@
                         </div>
                     </div>
 
-                    <!-- Password View, Edit & Regenerate -->
+                    <!-- Password Reset & Regenerate -->
                     <div class="col-md-6">
                         <div class="p-3 bg-light rounded-3 border">
                             <div class="d-flex align-items-center justify-content-between mb-2">
                                 <label class="form-label fw-bold fs-13 text-dark mb-0 d-flex align-items-center">
-                                    <i class="ti ti-key me-1.5 text-primary fs-16"></i> Generated Student Password
+                                    <i class="ti ti-key me-1.5 text-primary fs-16"></i> Reset Student Password
                                 </label>
-                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5 fs-11 fw-semibold">
-                                    <i class="ti ti-eye me-1"></i> Visible to Admin
+                                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-0.5 fs-11 fw-semibold">
+                                    <i class="ti ti-lock me-1"></i> Hashed at Rest
                                 </span>
                             </div>
 
@@ -116,15 +116,15 @@
                                 <span class="input-group-text bg-white text-muted">
                                     <i class="ti ti-lock"></i>
                                 </span>
-                                <input type="text" 
+                                <input type="password" 
                                        id="studentPasswordInput" 
                                        name="password" 
                                        class="form-control bg-white fw-bold text-dark font-monospace fs-14" 
-                                       value="{{ old('password', $student->studentAuth->plain_password ?? '') }}" 
-                                       placeholder="Enter or generate password..."
+                                       value="" 
+                                       placeholder="Leave blank to keep current password..."
                                        autocomplete="new-password">
                                 <button type="button" class="btn btn-outline-secondary" id="togglePasswordVisibilityBtn" onclick="togglePasswordView()" title="Show/Hide Password">
-                                    <i class="ti ti-eye-off" id="togglePasswordIcon"></i>
+                                    <i class="ti ti-eye" id="togglePasswordIcon"></i>
                                 </button>
                                 <button type="button" class="btn btn-outline-primary" onclick="copyToClipboard('studentPasswordInput', 'Password')" title="Copy Password">
                                     <i class="ti ti-copy me-1"></i> Copy
@@ -134,7 +134,7 @@
                                 </button>
                             </div>
                             <small class="text-muted fs-12 mt-1.5 d-block">
-                                <i class="ti ti-sparkles me-1 text-warning"></i> Auto-generated on creation. You can edit it manually or click <strong>Roll New</strong> to randomize.
+                                <i class="ti ti-sparkles me-1 text-warning"></i> Leave blank to keep existing password, or click <strong>Roll New</strong> (min 8 chars, mixed case, number &amp; symbol).
                             </small>
                         </div>
                     </div>
@@ -490,10 +490,13 @@ function togglePasswordView() {
  * Generate a random readable password and fill password field
  */
 function generateNewPassword() {
-    const letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ';
-    let randomLetters = '';
-    for (let i = 0; i < 5; i++) {
-        randomLetters += letters.charAt(Math.floor(Math.random() * letters.length));
+    const lower = 'abcdefghjkmnpqrstuvwxyz';
+    const upper = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+    const all = lower + upper;
+    let randomLetters = lower.charAt(Math.floor(Math.random() * lower.length))
+        + upper.charAt(Math.floor(Math.random() * upper.length));
+    for (let i = 0; i < 3; i++) {
+        randomLetters += all.charAt(Math.floor(Math.random() * all.length));
     }
     const randomDigits = Math.floor(100 + Math.random() * 900);
     const newPass = 'RS@' + randomLetters + randomDigits;

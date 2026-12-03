@@ -303,9 +303,9 @@
 
                         <!-- Action Buttons -->
                         <div class="d-flex align-items-center gap-2 mt-auto">
-                            @if($note->file_path)
+                            @if($note->hasStoredFile())
                                 @php
-                                    $fileUrl = asset($note->file_path);
+                                    $fileUrl = route('faculty.notes.preview', $note->id);
                                     $ext = strtolower($note->file_extension ?? pathinfo($note->file_path, PATHINFO_EXTENSION));
                                     $isEmbeddable = in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'mp4', 'webm']);
                                 @endphp

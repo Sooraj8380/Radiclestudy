@@ -136,7 +136,7 @@ class AdminNotificationController extends Controller
 
     /**
      * Payment Notifications View:
-     * Lists students who did NOT pay tuition fees after the Final Reminder (12th of the month).
+     * Lists students who did NOT pay tuition fees after the Final Reminder (7th of the month).
      */
     public function payment(Request $request)
     {
@@ -145,7 +145,7 @@ class AdminNotificationController extends Controller
         $selectedMonth = $request->input('month', $now->format('F Y'));
         $search = trim($request->input('search', ''));
 
-        // Query invoices with unpaid balance past the 12th Final Reminder
+        // Query invoices with unpaid balance past the 7th Final Reminder
         $query = TuitionInvoice::with(['studentDetail.tuitionSubjects'])
             ->where('balance_amount', '>', 0)
             ->where('status', '!=', 'paid')
@@ -157,9 +157,9 @@ class AdminNotificationController extends Controller
                 });
 
                 // Case 2: Fallback when final reminder timestamp was not recorded,
-                // and calendar date is on or past the 13th (day after 12th Final Reminder)
+                // and calendar date is on or past the 8th (day after 7th Final Reminder)
                 $dayOfMonth = (int) $now->format('j');
-                if ($dayOfMonth >= 13) {
+                if ($dayOfMonth >= 8) {
                     $q->orWhere(function ($sub) use ($selectedMonth) {
                         $sub->whereNull('final_reminder_sent_at');
                         if ($selectedMonth !== 'all') {
@@ -270,7 +270,7 @@ class AdminNotificationController extends Controller
 
         $followupTotal = $followupTomorrow + $followupToday + $followupMissed;
 
-        // Payment: Students with balance unpaid after 12th Final Reminder
+        // Payment: Students with balance unpaid after 7th Final Reminder
         $paymentDefaulters = TuitionInvoice::where('balance_amount', '>', 0)
             ->where('status', '!=', 'paid')
             ->where(function ($q) use ($oneDayAgo, $currentMonth, $dayOfMonth) {
@@ -279,7 +279,7 @@ class AdminNotificationController extends Controller
                         ->where('final_reminder_sent_at', '<=', $oneDayAgo);
                 });
 
-                if ($dayOfMonth >= 13) {
+                if ($dayOfMonth >= 8) {
                     $q->orWhere(function ($sub) use ($currentMonth) {
                         $sub->whereNull('final_reminder_sent_at')
                             ->where('billing_month', $currentMonth);

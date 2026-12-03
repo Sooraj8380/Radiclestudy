@@ -20,7 +20,9 @@ use App\Services\GoogleMeetService;
 use App\Models\StudentAuth;
 use App\Models\TuitionInvoice;
 use App\Services\Msg91EmailService;
+use App\Services\Msg91WhatsAppService;
 use App\Services\TuitionBillingService;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
 
@@ -394,11 +396,12 @@ class ApplicationController extends Controller
         $invoiceNote = '';
         $student = $application->fresh()->studentDetail;
         if ($student) {
-            $regInvoice = TuitionInvoice::where('student_detail_id', $student->id)
-                ->where('billing_month', now()->format('F Y'))
-                ->first();
+            $regInvoice = $this->findLatestJoinInvoice($student);
             if ($regInvoice) {
-                $invoiceNote = " Registration invoice #{$regInvoice->invoice_number} (₹" . number_format($regInvoice->balance_amount, 2) . ") generated for collection before first class.";
+                $waStatus = $regInvoice->first_reminder_sent_at
+                    ? ' 1st payment reminder with WhatsApp link sent to student.'
+                    : '';
+                $invoiceNote = " Registration invoice #{$regInvoice->invoice_number} (₹" . number_format($regInvoice->balance_amount, 2) . ") generated for collection before first class.{$waStatus}";
             }
         }
 
@@ -448,14 +451,15 @@ class ApplicationController extends Controller
         $studentAuth = $student->studentAuth ?? StudentAuth::createCredentialsForStudent($student);
 
         // Dispatch MSG91 credentials email to newly joined student if email is available
-        if ($isNewStudent && !empty($student->email) && !empty($studentAuth->plain_password)) {
+        $initialPassword = $studentAuth->temporaryPlainPassword;
+        if ($isNewStudent && !empty($student->email) && !empty($initialPassword)) {
             try {
                 $emailService = app(Msg91EmailService::class);
                 $emailService->sendStudentCredentials(
                     email: $student->email,
                     name: $student->student_name ?: ($student->parent_name ?: 'Student'),
                     username: $studentAuth->username,
-                    password: $studentAuth->plain_password
+                    password: $initialPassword
                 );
             } catch (\Throwable $e) {
                 Log::error('Failed to send student credentials email during tuition conversion: ' . $e->getMessage(), [
@@ -746,11 +750,12 @@ class ApplicationController extends Controller
         $invoiceNote = '';
         $student = $application->fresh()->studentDetail;
         if ($student) {
-            $regInvoice = TuitionInvoice::where('student_detail_id', $student->id)
-                ->where('billing_month', now()->format('F Y'))
-                ->first();
+            $regInvoice = $this->findLatestJoinInvoice($student);
             if ($regInvoice) {
-                $invoiceNote = " Registration invoice #{$regInvoice->invoice_number} (₹" . number_format($regInvoice->balance_amount, 2) . ") generated for collection before first class.";
+                $waStatus = $regInvoice->first_reminder_sent_at
+                    ? ' 1st payment reminder with WhatsApp link sent to student.'
+                    : '';
+                $invoiceNote = " Registration invoice #{$regInvoice->invoice_number} (₹" . number_format($regInvoice->balance_amount, 2) . ") generated for collection before first class.{$waStatus}";
             }
         }
 
@@ -863,14 +868,15 @@ class ApplicationController extends Controller
         $studentAuth = $student->studentAuth ?? StudentAuth::createCredentialsForStudent($student);
 
         // Dispatch MSG91 credentials email to newly joined student if email is available
-        if ($isNewStudent && !empty($student->email) && !empty($studentAuth->plain_password)) {
+        $initialPassword = $studentAuth->temporaryPlainPassword;
+        if ($isNewStudent && !empty($student->email) && !empty($initialPassword)) {
             try {
                 $emailService = app(Msg91EmailService::class);
                 $emailService->sendStudentCredentials(
                     email: $student->email,
                     name: $student->student_name ?: ($student->parent_name ?: 'Student'),
                     username: $studentAuth->username,
-                    password: $studentAuth->plain_password
+                    password: $initialPassword
                 );
             } catch (\Throwable $e) {
                 Log::error('Failed to send student credentials email during single subject tuition conversion: ' . $e->getMessage(), [
@@ -1062,21 +1068,63 @@ class ApplicationController extends Controller
 
     /**
      * Generate or refresh the initial registration invoice (joined date to month-end)
-     * so fee payment can be collected before the student attends their first class.
+     * and automatically dispatch the 1st WhatsApp payment reminder link so fee payment
+     * can be collected before the student attends their first class.
      */
     protected function generateRegistrationInvoiceForStudent(StudentDetail $student): ?TuitionInvoice
     {
         try {
-            $result = app(TuitionBillingService::class)->generateOrUpdateInvoice(
-                $student->fresh(['tuitionSubjects.tuitionSchedules', 'tuitionSubjects.batches.batchSchedules']),
-                now()->format('F Y'),
+            $freshStudent = $student->fresh(['tuitionSubjects.tuitionSchedules', 'tuitionSubjects.batches.batchSchedules']);
+            $now = Carbon::now('Asia/Kolkata');
+            $billingService = app(TuitionBillingService::class);
+
+            $result = $billingService->generateOrUpdateInvoice(
+                $freshStudent,
+                $now->format('F Y'),
                 [
                     'invoice_type'         => 'registration',
                     'create_razorpay_link' => true,
                 ]
             );
 
-            return $result['invoice'] ?? null;
+            $invoice = $result['invoice'] ?? null;
+
+            // If joined on the last day of the month with ₹0 classes remaining this month,
+            // generate next month's advance invoice so the student receives their payment link right away.
+            if ((!$invoice || !empty($result['skipped'])) && $now->isLastOfMonth()) {
+                $nextMonth = $now->copy()->addMonthNoOverflow()->format('F Y');
+                $result = $billingService->generateOrUpdateInvoice(
+                    $freshStudent,
+                    $nextMonth,
+                    [
+                        'invoice_type'         => 'monthly_advance',
+                        'create_razorpay_link' => true,
+                    ]
+                );
+                $invoice = $result['invoice'] ?? $invoice;
+            }
+
+            if (
+                $invoice
+                && $invoice->status !== 'paid'
+                && (float) $invoice->balance_amount > 0
+                && !empty($invoice->payment_url)
+                && (empty($invoice->first_reminder_sent_at) || !empty($result['link_created']))
+            ) {
+                $waResult = app(Msg91WhatsAppService::class)->sendMonthlyFirstReminder($freshStudent, $invoice);
+                if (!empty($waResult['success'])) {
+                    $invoice->update(['first_reminder_sent_at' => now()]);
+                    Log::info("Auto-sent 1st WhatsApp payment reminder on tuition join [Student #{$freshStudent->id}, Invoice #{$invoice->invoice_number}].");
+                } else {
+                    Log::warning('Failed to auto-send 1st WhatsApp payment reminder on tuition join.', [
+                        'student_id' => $freshStudent->id,
+                        'invoice_id' => $invoice->id,
+                        'error'      => $waResult['error'] ?? 'Unknown error',
+                    ]);
+                }
+            }
+
+            return $invoice;
         } catch (\Throwable $e) {
             Log::error('Failed to auto-generate registration invoice on tuition conversion: ' . $e->getMessage(), [
                 'student_id' => $student->id,
@@ -1085,6 +1133,28 @@ class ApplicationController extends Controller
 
             return null;
         }
+    }
+
+    /**
+     * Locate the current-month (or month-end next-month fallback) invoice created at tuition join.
+     */
+    protected function findLatestJoinInvoice(StudentDetail $student): ?TuitionInvoice
+    {
+        $now = Carbon::now('Asia/Kolkata');
+        $currentMonth = $now->format('F Y');
+
+        $invoice = TuitionInvoice::where('student_detail_id', $student->id)
+            ->where('billing_month', $currentMonth)
+            ->first();
+
+        if (!$invoice && $now->isLastOfMonth()) {
+            $nextMonth = $now->copy()->addMonthNoOverflow()->format('F Y');
+            $invoice = TuitionInvoice::where('student_detail_id', $student->id)
+                ->where('billing_month', $nextMonth)
+                ->first();
+        }
+
+        return $invoice;
     }
 
     /**

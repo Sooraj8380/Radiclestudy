@@ -578,7 +578,7 @@ if (!function_exists('getClassVisualProps')) {
                                                         <!-- Attachment / Resource Box -->
                                                         <div class="mt-4 pt-3 border-top">
                                                             <small class="text-muted fs-11 d-block text-uppercase fw-semibold mb-2">Attached Material / Resource</small>
-                                                            @if($note->file_path && file_exists(public_path($note->file_path)))
+                                                            @if($note->hasStoredFile())
                                                                 @php
                                                                     $ext = strtolower($note->file_extension ?? pathinfo($note->file_path, PATHINFO_EXTENSION));
                                                                 @endphp
@@ -599,7 +599,7 @@ if (!function_exists('getClassVisualProps')) {
                                                                     <div class="d-flex align-items-center gap-2">
                                                                         <button type="button"
                                                                                 class="btn btn-sm btn-outline-primary preview-note-btn px-3 shadow-none"
-                                                                                data-url="{{ asset($note->file_path) }}"
+                                                                                data-url="{{ route('student.class-notes.preview', $note->id) }}"
                                                                                 data-title="{{ $note->title }}"
                                                                                 data-type="{{ $note->type }}"
                                                                                 data-ext="{{ $ext }}"

@@ -74,10 +74,9 @@ class StudentPortalController extends Controller
                 ])->first();
         }
 
-        // 3. Fallback: match by enrollment_number or student_name
+        // 3. Fallback: match strictly by unique enrollment_number (never by non-unique student_name)
         if (!$studentDetail) {
             $studentDetail = StudentDetail::where('enrollment_number', $user->name)
-                ->orWhere('student_name', $user->name)
                 ->with([
                     'studentAuth',
                     'tuitionSubjects.googleMeetLink',
@@ -93,14 +92,9 @@ class StudentPortalController extends Controller
                 ])->first();
         }
 
-        // 4. Ensure studentAuth is linked if studentDetail found
-        if ($studentDetail) {
-            if (!$studentDetail->studentAuth) {
-                $authRecord = StudentAuth::createCredentialsForStudent($studentDetail);
-                $studentDetail->setRelation('studentAuth', $authRecord);
-            } elseif (!$studentDetail->studentAuth->user_id && $user->id) {
-                $studentDetail->studentAuth->update(['user_id' => $user->id]);
-            }
+        // 4. Link existing unattached studentAuth record if matched by verified email/enrollment
+        if ($studentDetail && $studentDetail->studentAuth && !$studentDetail->studentAuth->user_id && $user->id) {
+            $studentDetail->studentAuth->update(['user_id' => $user->id]);
         }
 
         return $studentDetail;
@@ -734,9 +728,9 @@ class StudentPortalController extends Controller
     }
 
     /**
-     * Securely download a note file — only if active and within student's enrolled scope.
+     * Resolve a study material note strictly within the logged-in student's enrolled scope.
      */
-    public function downloadNote($id)
+    protected function findScopedNoteForStudent($id): Note
     {
         $studentDetail = $this->getStudentDetail();
         if (!$studentDetail) {
@@ -745,7 +739,7 @@ class StudentPortalController extends Controller
 
         $allTuitions = $studentDetail->tuitionSubjects()->where('status', '!=', 'dropped')->get();
         if ($allTuitions->isEmpty()) {
-            abort(403, 'You do not have any active course enrolments to download notes.');
+            abort(403, 'You do not have any active course enrolments to access notes.');
         }
 
         $curriculumNames = $allTuitions->pluck('curriculum')->map(fn($c) => trim($c))->filter()->unique()->values()->toArray();
@@ -756,18 +750,45 @@ class StudentPortalController extends Controller
         $gradeIds      = Grade::whereIn('name', $gradeNames)->pluck('id')->toArray();
         $subjectIds    = Subject::whereIn('subject_name', $subjectNames)->pluck('id')->toArray();
 
-        $note = Note::active()
+        return Note::active()
             ->whereIn('curriculum_id', $curriculumIds)
             ->whereIn('grade_id', $gradeIds)
             ->whereIn('subject_id', $subjectIds)
             ->findOrFail($id);
+    }
 
-        if (!$note->file_path || !file_exists(public_path($note->file_path))) {
+    /**
+     * Securely preview a note file inline — only if active and within student's enrolled scope.
+     */
+    public function previewNote($id)
+    {
+        $note = $this->findScopedNoteForStudent($id);
+        $filePath = $note->resolveStoredPath();
+
+        if (!$filePath) {
+            abort(404, 'This file is not available.');
+        }
+
+        $displayName = basename($note->file_name ?: $filePath);
+        return response()->file($filePath, [
+            'Content-Disposition' => 'inline; filename="' . str_replace('"', '', $displayName) . '"',
+        ]);
+    }
+
+    /**
+     * Securely download a note file — only if active and within student's enrolled scope.
+     */
+    public function downloadNote($id)
+    {
+        $note = $this->findScopedNoteForStudent($id);
+        $filePath = $note->resolveStoredPath();
+
+        if (!$filePath) {
             return back()->with('error', 'This file is not available for download.');
         }
 
-        $downloadName = $note->file_name ?: basename($note->file_path);
-        return response()->download(public_path($note->file_path), $downloadName);
+        $downloadName = $note->file_name ?: basename($filePath);
+        return response()->download($filePath, $downloadName);
     }
 
     /**
@@ -966,9 +987,9 @@ class StudentPortalController extends Controller
     }
 
     /**
-     * Securely download a faculty class note for students.
+     * Resolve a faculty class note strictly within the logged-in student's enrolled scope.
      */
-    public function downloadClassNote($id)
+    protected function findScopedClassNoteForStudent($id): FacultyNote
     {
         $studentDetail = $this->getStudentDetail();
         if (!$studentDetail) {
@@ -989,10 +1010,10 @@ class StudentPortalController extends Controller
             ->toArray();
 
         if (empty($batchIds) && empty($tuitionSubjectIds)) {
-            abort(403, 'You do not have any active enrolments to download class notes.');
+            abort(403, 'You do not have any active enrolments to access class notes.');
         }
 
-        $note = FacultyNote::active()
+        return FacultyNote::active()
             ->where(function ($q) use ($batchIds, $tuitionSubjectIds, $studentDetail, $activeSubjectNames) {
                 if (!empty($batchIds)) {
                     $q->where(function ($bq) use ($batchIds) {
@@ -1017,13 +1038,40 @@ class StudentPortalController extends Controller
                 }
             })
             ->findOrFail($id);
+    }
 
-        if (!$note->file_path || !file_exists(public_path($note->file_path))) {
+    /**
+     * Securely preview a faculty class note inline for students.
+     */
+    public function previewClassNote($id)
+    {
+        $note = $this->findScopedClassNoteForStudent($id);
+        $filePath = $note->resolveStoredPath();
+
+        if (!$filePath) {
+            abort(404, 'The requested file was not found or is unavailable.');
+        }
+
+        $displayName = basename($note->file_name ?: $filePath);
+        return response()->file($filePath, [
+            'Content-Disposition' => 'inline; filename="' . str_replace('"', '', $displayName) . '"',
+        ]);
+    }
+
+    /**
+     * Securely download a faculty class note for students.
+     */
+    public function downloadClassNote($id)
+    {
+        $note = $this->findScopedClassNoteForStudent($id);
+        $filePath = $note->resolveStoredPath();
+
+        if (!$filePath) {
             return back()->with('error', 'The requested file was not found or is unavailable.');
         }
 
-        $downloadName = $note->file_name ?: basename($note->file_path);
-        return response()->download(public_path($note->file_path), $downloadName);
+        $downloadName = $note->file_name ?: basename($filePath);
+        return response()->download($filePath, $downloadName);
     }
 
     /**
@@ -1099,6 +1147,7 @@ class StudentPortalController extends Controller
                     if ($hasBatches && $hasTuitions) {
                         $sq->where(function ($bq) use ($allBatchIds) {
                             $bq->where('class_type', 'batch')
+                               ->where('is_extra_hour', false)
                                ->whereIn('batch_id', $allBatchIds);
                         })->orWhere(function ($tq) use ($individualTuitionIds) {
                             $tq->where('class_type', 'one_to_one')
@@ -1106,6 +1155,7 @@ class StudentPortalController extends Controller
                         });
                     } elseif ($hasBatches) {
                         $sq->where('class_type', 'batch')
+                           ->where('is_extra_hour', false)
                            ->whereIn('batch_id', $allBatchIds);
                     } elseif ($hasTuitions) {
                         $sq->where('class_type', 'one_to_one')
@@ -1149,6 +1199,7 @@ class StudentPortalController extends Controller
                     if ($hasBatches && $hasTuitions) {
                         $sq->where(function ($bq) use ($allBatchIds) {
                             $bq->where('class_type', 'batch')
+                               ->where('is_extra_hour', false)
                                ->whereIn('batch_id', $allBatchIds);
                         })->orWhere(function ($tq) use ($individualTuitionIds) {
                             $tq->where('class_type', 'one_to_one')
@@ -1156,6 +1207,7 @@ class StudentPortalController extends Controller
                         });
                     } elseif ($hasBatches) {
                         $sq->where('class_type', 'batch')
+                           ->where('is_extra_hour', false)
                            ->whereIn('batch_id', $allBatchIds);
                     } elseif ($hasTuitions) {
                         $sq->where('class_type', 'one_to_one')
@@ -1274,7 +1326,14 @@ class StudentPortalController extends Controller
 
         // Security check: Verify student is enrolled in this session's batch or 1-on-1 tuition
         $isEnrolled = false;
-        if ($session->class_type === 'batch' && $session->batch_id) {
+        if ($session->is_extra_hour) {
+            $isEnrolled = DailyClassSessionStudent::where('daily_class_session_id', $session->id)
+                    ->where('student_detail_id', $studentDetail->id)
+                    ->exists()
+                || ($session->tuition_subject_id && TuitionSubject::where('id', $session->tuition_subject_id)
+                    ->where('student_detail_id', $studentDetail->id)
+                    ->exists());
+        } elseif ($session->class_type === 'batch' && $session->batch_id) {
             $isEnrolled = DB::table('batch_students')
                 ->where('batch_id', $session->batch_id)
                 ->where(function ($q) use ($studentDetail) {
@@ -1285,12 +1344,6 @@ class StudentPortalController extends Controller
             $isEnrolled = TuitionSubject::where('id', $session->tuition_subject_id)
                 ->where('student_detail_id', $studentDetail->id)
                 ->exists();
-        }
-
-        if ($session->is_extra_hour) {
-            $isEnrolled = $isEnrolled
-                || DailyClassSessionStudent::where('daily_class_session_id', $session->id)->where('student_detail_id', $studentDetail->id)->exists()
-                || ($session->tuition_subject_id && TuitionSubject::where('id', $session->tuition_subject_id)->where('student_detail_id', $studentDetail->id)->exists());
         }
 
         if (!$isEnrolled) {

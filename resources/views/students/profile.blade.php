@@ -132,17 +132,9 @@
                     <div class="p-3 bg-light rounded-3 border">
                         <div class="d-flex align-items-center justify-content-between mb-1">
                             <div class="text-muted fs-12"><i class="ti ti-key me-1 text-primary"></i> Account Password</div>
-                            <span class="badge bg-light text-muted border px-1.5 py-0.5 fs-10">Secret</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5 fs-10">Encrypted</span>
                         </div>
-                        <div class="input-group">
-                            <input type="password" id="studentPasswordInput" class="form-control bg-white fw-bold text-dark font-monospace fs-14" value="{{ $studentDetail->studentAuth->plain_password ?? 'Protected' }}" readonly>
-                            <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility()" title="Show/Hide">
-                                <i class="ti ti-eye" id="passwordEyeIcon"></i>
-                            </button>
-                            <button type="button" class="btn btn-outline-primary" onclick="copyInput('studentPasswordInput', 'Password')" title="Copy Password">
-                                <i class="ti ti-copy"></i>
-                            </button>
-                        </div>
+                        <input type="text" class="form-control bg-white fw-semibold text-muted font-monospace fs-13" value="Protected (Contact Admin to Reset)" readonly>
                     </div>
                 </div>
                 <div class="col-md-4">

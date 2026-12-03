@@ -907,9 +907,18 @@
 <!-- CLIENT JAVASCRIPT ENGINE -->
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const token = "{{ $token }}";
-    const selectedSubject = "{{ $selectedSubject }}";
+    const token = @json($token);
+    const selectedSubject = @json($selectedSubject);
     const daysAhead = parseInt("{{ $daysAhead }}", 10) || 5;
+
+    function escapeHtml(val) {
+        return String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
     
     // Server-side base dates
     const todayStr = "{{ $today->format('Y-m-d') }}";
@@ -1045,7 +1054,7 @@ document.addEventListener('DOMContentLoaded', function() {
         slotsContainer.innerHTML = `
             <div class="slot-loading-state">
                 <div class="slot-spinner"></div>
-                <div>Checking tutor availability &amp; schedules for ${dateStr}...</div>
+                <div>Checking tutor availability &amp; schedules for ${escapeHtml(dateStr)}...</div>
             </div>
         `;
 
@@ -1055,7 +1064,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (!data.success) {
                     slotsContainer.innerHTML = `
                         <div class="slot-empty-state">
-                            <p style="color: #f87171;">${data.message || 'Could not load slots.'}</p>
+                            <p style="color: #f87171;">${escapeHtml(data.message || 'Could not load slots.')}</p>
                             <button type="button" class="cal-today-btn mt-2" onclick="document.getElementById('backToCalBtn').click()">Pick Another Date</button>
                         </div>
                     `;
@@ -1069,7 +1078,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     slotsContainer.innerHTML = `
                         <div class="slot-empty-state">
                             <p>All tutor slots on this day are currently booked or committed to classes.</p>
-                            <p class="fs-12 text-muted">Please select another date within the next ${daysAhead} days.</p>
+                            <p class="fs-12 text-muted">Please select another date within the next ${escapeHtml(daysAhead)} days.</p>
                             <button type="button" class="cal-today-btn mt-2" onclick="document.getElementById('backToCalBtn').click()">Pick Another Date</button>
                         </div>
                     `;
@@ -1079,9 +1088,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 let html = '';
                 data.slots.forEach(slot => {
                     html += `
-                        <button type="button" class="slot-pill-btn" data-slot="${slot.time_slot}" data-display="${slot.display_full}">
-                            <div class="slot-pill-time">${slot.display_time}</div>
-                            <div class="slot-pill-avail">${slot.available_badge}</div>
+                        <button type="button" class="slot-pill-btn" data-slot="${escapeHtml(slot.time_slot)}" data-display="${escapeHtml(slot.display_full)}">
+                            <div class="slot-pill-time">${escapeHtml(slot.display_time)}</div>
+                            <div class="slot-pill-avail">${escapeHtml(slot.available_badge)}</div>
                         </button>
                     `;
                 });
@@ -1200,29 +1209,29 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px 24px; text-align: left; margin-bottom: 24px;">
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px dashed #e2e8f0;">
                             <span style="font-size: 13px; color: #64748b; font-weight: 600;">Student Name:</span>
-                            <span style="font-size: 14px; color: #0f172a; font-weight: 800;">${data.demo.student_name}</span>
+                            <span style="font-size: 14px; color: #0f172a; font-weight: 800;">${escapeHtml(data.demo.student_name)}</span>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px dashed #e2e8f0;">
                             <span style="font-size: 13px; color: #64748b; font-weight: 600;">Subject:</span>
-                            <span style="font-size: 14px; color: #0B5D36; font-weight: 800;">${data.demo.subject}</span>
+                            <span style="font-size: 14px; color: #0B5D36; font-weight: 800;">${escapeHtml(data.demo.subject)}</span>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px dashed #e2e8f0;">
                             <span style="font-size: 13px; color: #64748b; font-weight: 600;">Registered Day:</span>
                             <span style="font-size: 14px; font-weight: 800; color: #0284c7; background: #e0f2fe; padding: 3px 12px; border-radius: 8px;">
-                                ${data.demo.day}
+                                ${escapeHtml(data.demo.day)}
                             </span>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px dashed #e2e8f0;">
                             <span style="font-size: 13px; color: #64748b; font-weight: 600;">Registered Date:</span>
-                            <span style="font-size: 14px; color: #0f172a; font-weight: 800;">${data.demo.date}</span>
+                            <span style="font-size: 14px; color: #0f172a; font-weight: 800;">${escapeHtml(data.demo.date)}</span>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px dashed #e2e8f0;">
                             <span style="font-size: 13px; color: #64748b; font-weight: 600;">Confirmed Time Slot:</span>
-                            <span style="font-size: 14px; color: #0B5D36; font-weight: 800;">${data.demo.time_slot}</span>
+                            <span style="font-size: 14px; color: #0B5D36; font-weight: 800;">${escapeHtml(data.demo.time_slot)}</span>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px dashed #e2e8f0;">
                             <span style="font-size: 13px; color: #64748b; font-weight: 600;">Assigned Tutor:</span>
-                            <span style="font-size: 14px; color: #0f172a; font-weight: 700;">${data.demo.tutor_name}</span>
+                            <span style="font-size: 14px; color: #0f172a; font-weight: 700;">${escapeHtml(data.demo.tutor_name)}</span>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; padding: 11px 0;">
                             <span style="font-size: 13px; color: #64748b; font-weight: 600;">Booking Status:</span>

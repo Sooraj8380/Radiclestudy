@@ -124,6 +124,18 @@ class DailyClassSession extends Model
      */
     public function getEnrolledStudents()
     {
+        // Individual extra hours (even when linked to a batch subject) belong only to that student
+        if ($this->is_extra_hour && $this->tuition_subject_id) {
+            $this->loadMissing('tuitionSubject.studentDetail');
+            if ($this->tuitionSubject) {
+                if (in_array($this->tuitionSubject->status, ['dropped', 'completed']) && !$this->attendance_taken) {
+                    return collect();
+                }
+                $student = $this->tuitionSubject->studentDetail;
+                return $student ? collect([$student]) : collect();
+            }
+        }
+
         if ($this->class_type === 'batch' && $this->batch) {
             $this->batch->loadMissing(['studentDetails', 'tuitionSubjects.studentDetail']);
             if ($this->batch->studentDetails && $this->batch->studentDetails->isNotEmpty()) {

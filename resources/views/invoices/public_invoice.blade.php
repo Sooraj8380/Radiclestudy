@@ -1253,7 +1253,7 @@
                         Invoice Paid & Verified
                     </div>
                 @elseif(!empty($paymentUrl))
-                    <a href="{{ $paymentUrl }}" target="_blank" class="btn btn-pay-now" id="btn_pay_now">
+                    <a href="{{ $paymentUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-pay-now" id="btn_pay_now">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="2" y="5" width="20" height="14" rx="2"></rect>
                             <line x1="2" y1="10" x2="22" y2="10"></line>

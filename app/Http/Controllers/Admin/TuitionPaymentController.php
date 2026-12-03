@@ -163,8 +163,7 @@ class TuitionPaymentController extends Controller
             ->first();
 
         // Check if invoice is paid or total monthly tuition has been cleared
-        $isFullMonthPaid = ($invoice && $invoice->status === 'paid')
-            || ($billingData['remaining_due'] <= 0 && $billingData['total_paid'] >= $billingData['total_payable'] && $billingData['total_payable'] > 0);
+        $isFullMonthPaid = $this->isMonthFullyPaid($invoice, $billingData);
 
         // Prepare courses with prorated fee calculations strictly from joined date onwards
         $allCourses = $student->tuitionSubjects->map(function ($subj) use ($selectedMonth, $billingData, $invoice, $isFullMonthPaid) {
@@ -183,6 +182,7 @@ class TuitionPaymentController extends Controller
             $monthPayments = $subj->tuitionPayments->filter(fn($p) => $p->payment_month === $selectedMonth);
             $paidForMonth = (float) $monthPayments->where('payment_status', 'paid')->sum('amount');
             $pendingForMonth = (float) $monthPayments->where('payment_status', 'pending')->sum('amount');
+            $isRateLocked = $isFullMonthPaid || $paidForMonth > 0;
 
             // If the consolidated invoice or whole monthly tuition is paid, mark course as paid
             if ($isFullMonthPaid) {
@@ -221,6 +221,7 @@ class TuitionPaymentController extends Controller
             $subj->paid_for_month           = $paidForMonth;
             $subj->balance_for_month        = max(0, $monthlyFee - $paidForMonth);
             $subj->status_for_month         = $statusForMonth;
+            $subj->is_rate_locked           = $isRateLocked;
             $subj->history_payments         = $allHistory;
             $subj->assigned_batch_model     = $batch;
 
@@ -847,7 +848,7 @@ class TuitionPaymentController extends Controller
     }
 
     /**
-     * Send 1st Payment Reminder via MSG91 WhatsApp (Scheduled 5th of the month)
+     * Send 1st Payment Reminder via MSG91 WhatsApp (Scheduled last day of the previous month)
      */
     public function sendFirstReminderWhatsApp($id, Request $request, TuitionBillingService $billingService, RazorpayService $razorpayService, Msg91WhatsAppService $whatsAppService)
     {
@@ -875,7 +876,7 @@ class TuitionPaymentController extends Controller
     }
 
     /**
-     * Send 2nd Payment Reminder via MSG91 WhatsApp (Scheduled 10th of the month)
+     * Send 2nd Payment Reminder via MSG91 WhatsApp (Scheduled 5th of the month)
      */
     public function sendSecondReminderWhatsApp($id, Request $request, Msg91WhatsAppService $whatsAppService)
     {
@@ -898,7 +899,7 @@ class TuitionPaymentController extends Controller
     }
 
     /**
-     * Send Final Payment Reminder via MSG91 WhatsApp (Scheduled 12th of the month)
+     * Send Final Payment Reminder via MSG91 WhatsApp (Scheduled 7th of the month)
      */
     public function sendFinalReminderWhatsApp($id, Request $request, Msg91WhatsAppService $whatsAppService)
     {
@@ -952,15 +953,85 @@ class TuitionPaymentController extends Controller
      */
     public function updateSubjectRate(Request $request, $id)
     {
-        $subject = TuitionSubject::findOrFail($id);
+        $subject = TuitionSubject::with('studentDetail')->findOrFail($id);
         $validated = $request->validate([
             'hourly_fee'  => 'required|numeric|min:0',
             'joined_date' => 'nullable|date',
+            'month'       => 'nullable|string|max:50',
         ]);
 
-        $subject->update($validated);
+        $month = trim((string) ($validated['month'] ?? ''));
+        if ($month === '') {
+            $month = date('F Y');
+        } else {
+            try {
+                Carbon::createFromFormat('!F Y', $month);
+            } catch (\Throwable $e) {
+                $month = date('F Y');
+            }
+        }
+
+        if ($this->isSubjectRateLocked($subject, $month)) {
+            return back()->with('error', "Billing rate for {$subject->subjects} cannot be changed because payment for {$month} is already completed.");
+        }
+
+        $updateData = ['hourly_fee' => $validated['hourly_fee']];
+        if (array_key_exists('joined_date', $validated)) {
+            $updateData['joined_date'] = $validated['joined_date'];
+        }
+
+        $subject->update($updateData);
 
         return back()->with('success', "Billing rate for {$subject->subjects} updated to ₹" . number_format($subject->hourly_fee, 2) . "/hr!");
+    }
+
+    /**
+     * Determine whether the full billing month has already been paid.
+     */
+    protected function isMonthFullyPaid(?TuitionInvoice $invoice, array $billingData): bool
+    {
+        return ($invoice && $invoice->status === 'paid')
+            || ($billingData['remaining_due'] <= 0
+                && $billingData['total_paid'] >= $billingData['total_payable']
+                && $billingData['total_payable'] > 0);
+    }
+
+    /**
+     * Determine whether rate editing is locked for a subject in the given billing month.
+     */
+    protected function isSubjectRateLocked(TuitionSubject $subject, string $month): bool
+    {
+        $invoice = TuitionInvoice::where('student_detail_id', $subject->student_detail_id)
+            ->where('billing_month', $month)
+            ->first();
+
+        if ($invoice && $invoice->status === 'paid') {
+            return true;
+        }
+
+        $hasPaidSubjectPayment = TuitionPayment::where('tuition_subject_id', $subject->id)
+            ->where('payment_month', $month)
+            ->where('payment_status', 'paid')
+            ->where('amount', '>', 0)
+            ->exists();
+
+        if ($hasPaidSubjectPayment) {
+            return true;
+        }
+
+        if ($subject->studentDetail) {
+            $billingData = app(TuitionBillingService::class)->calculateStudentBilling(
+                $subject->studentDetail,
+                $month,
+                ['invoice' => $invoice]
+            );
+
+            if ($this->isMonthFullyPaid($invoice, $billingData)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

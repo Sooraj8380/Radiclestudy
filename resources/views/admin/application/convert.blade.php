@@ -990,6 +990,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // State per subject: { subjectIdx: { selectedSlots: [ { day: 'Monday', time_slot: '14:00 - 15:00' } ], occupiedMap: {} } }
     const subjectState = {};
+    let studentScheduleData = null;
+    let isStudentScheduleLoading = false;
 
     const subjectsCount = {{ count($allDisplaySubjects) }};
 
@@ -1471,9 +1473,6 @@ document.addEventListener('DOMContentLoaded', function () {
         // Re-apply selected slots on top of fresh schedule
         syncCalendarSelectionState(idx);
         renderSelectedSlots(idx);
-        if (studentScheduleData) {
-            decorateSubjectCalendar(idx, studentScheduleData);
-        }
     }
 
     function resetCalendarToEmpty(idx) {
@@ -1496,9 +1495,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         syncCalendarSelectionState(idx);
         renderSelectedSlots(idx);
-        if (studentScheduleData) {
-            decorateSubjectCalendar(idx, studentScheduleData);
-        }
     }
 
     // 3. Slot Selection & Toggle Logic
@@ -1608,6 +1604,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
         });
+
+        if (studentScheduleData) {
+            decorateSubjectCalendar(idx, studentScheduleData);
+        }
     }
 
     function renderSelectedSlots(idx) {
@@ -1663,9 +1663,6 @@ document.addEventListener('DOMContentLoaded', function () {
     // ==========================================
     // Student Availability & Committed Schedule
     // ==========================================
-    let studentScheduleData = null;
-    let isStudentScheduleLoading = false;
-
     function loadStudentSchedule(forceRefresh = false, callback = null) {
         if (studentScheduleData && !forceRefresh) {
             renderStudentScheduleModal(studentScheduleData);
@@ -1697,6 +1694,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 isStudentScheduleLoading = false;
                 if (loadingOverlay) loadingOverlay.classList.add('d-none');
             });
+    }
+
+    function escapeHtml(val) {
+        return String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     function renderStudentScheduleModal(data) {
@@ -1737,18 +1743,22 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 if (committed) {
                     const isBatch = committed.type === 'batch';
+                    const titleVal = escapeHtml(committed.subject || committed.title);
+                    const facVal = escapeHtml(committed.faculty_name || 'Tutor');
                     cell.innerHTML = '<div class="modal-slot-box rounded p-1 text-center ' + 
                         (isBatch ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') + '">' +
                         '<span class="badge ' + (isBatch ? 'bg-primary text-white' : 'bg-warning text-dark') + ' fs-9 py-0.5 px-1 d-inline-block mb-0.5">' + 
                         (isBatch ? 'BATCH' : '1-ON-1') + '</span>' +
-                        '<strong class="fs-10 d-block text-truncate fw-bold" style="max-width: 105px;" title="' + (committed.subject || committed.title) + '">' + 
-                        (committed.subject || committed.title) + '</strong>' +
-                        '<span class="fs-9 text-muted d-block text-truncate" style="max-width: 105px;">' + (committed.faculty_name || 'Tutor') + '</span>' +
+                        '<strong class="fs-10 d-block text-truncate fw-bold" style="max-width: 105px;" title="' + titleVal + '">' + 
+                        titleVal + '</strong>' +
+                        '<span class="fs-9 text-muted d-block text-truncate" style="max-width: 105px;">' + facVal + '</span>' +
                         '</div>';
                 } else if (overlap) {
-                    cell.innerHTML = '<div class="modal-slot-box rounded p-1 text-center bg-danger-subtle text-danger border border-danger-subtle" title="' + (overlap.message || 'Overlap') + '">' +
+                    const msgVal = escapeHtml(overlap.message || 'Overlap');
+                    const confVal = escapeHtml(overlap.conflicting_with ? (overlap.conflicting_with.subject || 'Class') : 'Clash');
+                    cell.innerHTML = '<div class="modal-slot-box rounded p-1 text-center bg-danger-subtle text-danger border border-danger-subtle" title="' + msgVal + '">' +
                         '<span class="badge bg-danger text-white fs-9 py-0.5 px-1 d-inline-block mb-0.5">OVERLAP</span>' +
-                        '<span class="fs-9 d-block text-truncate text-danger-emphasis" style="max-width: 105px;">' + (overlap.conflicting_with ? (overlap.conflicting_with.subject || 'Class') : 'Clash') + '</span>' +
+                        '<span class="fs-9 d-block text-truncate text-danger-emphasis" style="max-width: 105px;">' + confVal + '</span>' +
                         '</div>';
                 } else {
                     cell.innerHTML = '<div class="modal-slot-box rounded p-1 text-center bg-light text-muted border border-dashed">' +
@@ -1776,12 +1786,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 courses.forEach(c => {
                     const tr = document.createElement('tr');
                     const isBatch = c.type === 'Batch';
-                    tr.innerHTML = '<td class="ps-3 fw-bold text-dark fs-12">' + c.subject + ' <small class="text-muted fw-normal">(' + (c.curriculum || '') + ' • ' + (c.grade || '') + ')</small></td>' +
-                        '<td><span class="badge ' + (isBatch ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') + ' fs-11">' + c.type + '</span></td>' +
-                        '<td><div class="fw-semibold text-dark fs-12">' + (c.batch_name || c.faculty_name || 'N/A') + '</div>' + (isBatch && c.faculty_name ? '<small class="text-muted fs-11">Tutor: ' + c.faculty_name + '</small>' : '') + '</td>' +
-                        '<td><span class="badge bg-light text-dark border fs-11">' + (c.schedule_text || 'Schedule not set') + '</span></td>' +
+                    tr.innerHTML = '<td class="ps-3 fw-bold text-dark fs-12">' + escapeHtml(c.subject) + ' <small class="text-muted fw-normal">(' + escapeHtml(c.curriculum || '') + ' • ' + escapeHtml(c.grade || '') + ')</small></td>' +
+                        '<td><span class="badge ' + (isBatch ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') + ' fs-11">' + escapeHtml(c.type) + '</span></td>' +
+                        '<td><div class="fw-semibold text-dark fs-12">' + escapeHtml(c.batch_name || c.faculty_name || 'N/A') + '</div>' + (isBatch && c.faculty_name ? '<small class="text-muted fs-11">Tutor: ' + escapeHtml(c.faculty_name) + '</small>' : '') + '</td>' +
+                        '<td><span class="badge bg-light text-dark border fs-11">' + escapeHtml(c.schedule_text || 'Schedule not set') + '</span></td>' +
                         '<td class="fw-semibold text-success fs-12">₹' + (parseFloat(c.hourly_fee || 0).toFixed(2)) + '/hr</td>' +
-                        '<td><span class="badge bg-success-subtle text-success border border-success-subtle fs-10 text-uppercase fw-bold">' + (c.status || 'Active') + '</span></td>';
+                        '<td><span class="badge bg-success-subtle text-success border border-success-subtle fs-10 text-uppercase fw-bold">' + escapeHtml(c.status || 'Active') + '</span></td>';
                     coursesTbody.appendChild(tr);
                 });
             }

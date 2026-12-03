@@ -69,7 +69,7 @@ class GoogleCalendarService
     /**
      * Exchange auth code for tokens and persist Google account.
      */
-    public function handleCallback(string $code, ?int $userId = null): array
+    public function handleCallback(string $code, ?int $userId = null, bool $setAsDefault = true): array
     {
         try {
             $clientId = config('services.google.client_id');
@@ -106,8 +106,12 @@ class GoogleCalendarService
             $name = $profile['name'] ?? null;
             $avatar = $profile['picture'] ?? null;
 
-            // Make existing accounts non-default
-            GoogleAccount::query()->update(['is_default' => false]);
+            $existingAccount = GoogleAccount::where('email', $email)->first();
+
+            if ($setAsDefault) {
+                // Only admins may change the institute-wide default Google account
+                GoogleAccount::query()->update(['is_default' => false]);
+            }
 
             $account = GoogleAccount::updateOrCreate(
                 ['email' => $email],
@@ -116,9 +120,9 @@ class GoogleCalendarService
                     'name'          => $name,
                     'avatar'        => $avatar,
                     'access_token'  => $accessToken,
-                    'refresh_token' => $refreshToken ?: GoogleAccount::where('email', $email)->value('refresh_token'),
+                    'refresh_token' => $refreshToken ?: $existingAccount?->refresh_token,
                     'expires_at'    => Carbon::now()->addSeconds($expiresIn - 60),
-                    'is_default'    => true,
+                    'is_default'    => $setAsDefault ? true : (bool) ($existingAccount?->is_default ?? false),
                 ]
             );
 

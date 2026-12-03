@@ -1079,7 +1079,7 @@ class Msg91WhatsAppService
 
     /**
      * Send 'monthly_payment_reminder_first_reminder' template via MSG91 WhatsApp.
-     * Sent on 5th of the month.
+     * Sent on the last day of the previous month.
      *
      * Template variables:
      * body_1: Student Name
@@ -1122,7 +1122,7 @@ class Msg91WhatsAppService
 
     /**
      * Send 'monthly_payment_reminder_second_reminder' template via MSG91 WhatsApp.
-     * Sent on 10th of the month.
+     * Sent on 5th of the month.
      *
      * Template variables:
      * body_1: Student Name
@@ -1137,7 +1137,7 @@ class Msg91WhatsAppService
 
     /**
      * Send final monthly payment reminder via MSG91 WhatsApp.
-     * Sent on 12th of the month.
+     * Sent on 7th of the month.
      */
     public function sendMonthlyFinalReminder(StudentDetail $student, TuitionInvoice $invoice): array
     {

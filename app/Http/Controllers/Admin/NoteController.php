@@ -154,14 +154,14 @@ class NoteController extends Controller
             $bytes = $file->getSize();
             $fileSize = $this->formatBytes($bytes);
 
-            $uploadDir = public_path("uploads/notes/{$validated['curriculum_id']}/{$validated['grade_id']}");
+            $uploadDir = storage_path("app/private/uploads/notes/{$validated['curriculum_id']}/{$validated['grade_id']}");
             if (!File::exists($uploadDir)) {
                 File::makeDirectory($uploadDir, 0755, true, true);
             }
 
             $storedName = 'note_' . time() . '_' . Str::random(10) . '.' . $fileExt;
             $file->move($uploadDir, $storedName);
-            $filePath = "uploads/notes/{$validated['curriculum_id']}/{$validated['grade_id']}/" . $storedName;
+            $filePath = "private/uploads/notes/{$validated['curriculum_id']}/{$validated['grade_id']}/" . $storedName;
         }
 
         Note::create([
@@ -237,17 +237,14 @@ class NoteController extends Controller
         ];
 
         if ($request->hasFile('file')) {
-            // Delete old file if exists
-            if ($note->file_path && File::exists(public_path($note->file_path))) {
-                File::delete(public_path($note->file_path));
-            }
+            $note->deleteStoredFile();
 
             $file = $request->file('file');
             $fileName = $file->getClientOriginalName();
             $fileExt = strtolower($file->extension() ?: $file->getClientOriginalExtension());
             $bytes = $file->getSize();
 
-            $uploadDir = public_path("uploads/notes/{$validated['curriculum_id']}/{$validated['grade_id']}");
+            $uploadDir = storage_path("app/private/uploads/notes/{$validated['curriculum_id']}/{$validated['grade_id']}");
             if (!File::exists($uploadDir)) {
                 File::makeDirectory($uploadDir, 0755, true, true);
             }
@@ -255,7 +252,7 @@ class NoteController extends Controller
             $storedName = 'note_' . time() . '_' . Str::random(10) . '.' . $fileExt;
             $file->move($uploadDir, $storedName);
 
-            $data['file_path'] = "uploads/notes/{$validated['curriculum_id']}/{$validated['grade_id']}/" . $storedName;
+            $data['file_path'] = "private/uploads/notes/{$validated['curriculum_id']}/{$validated['grade_id']}/" . $storedName;
             $data['file_name'] = $fileName;
             $data['file_extension'] = $fileExt;
             $data['file_size'] = $this->formatBytes($bytes);
@@ -273,11 +270,7 @@ class NoteController extends Controller
     public function destroy($id)
     {
         $note = Note::findOrFail($id);
-
-        if ($note->file_path && File::exists(public_path($note->file_path))) {
-            File::delete(public_path($note->file_path));
-        }
-
+        $note->deleteStoredFile();
         $note->delete();
 
         return redirect()->route('admin.notes.index')
@@ -301,17 +294,35 @@ class NoteController extends Controller
     }
 
     /**
+     * Preview the uploaded file inline via authenticated admin access.
+     */
+    public function preview($id)
+    {
+        $note = Note::findOrFail($id);
+        $filePath = $note->resolveStoredPath();
+
+        if (!$filePath) {
+            abort(404, 'File not found or has been removed.');
+        }
+
+        $displayName = basename($note->file_name ?: $filePath);
+        return response()->file($filePath, [
+            'Content-Disposition' => 'inline; filename="' . str_replace('"', '', $displayName) . '"',
+        ]);
+    }
+
+    /**
      * Download the uploaded file safely.
      */
     public function download($id)
     {
         $note = Note::findOrFail($id);
+        $filePath = $note->resolveStoredPath();
 
-        if (!$note->file_path || !File::exists(public_path($note->file_path))) {
+        if (!$filePath) {
             return back()->with('error', 'File not found or has been removed.');
         }
 
-        $filePath = public_path($note->file_path);
         $downloadName = $note->file_name ?: ($note->title . '.' . ($note->file_extension ?: 'pdf'));
 
         return response()->download($filePath, $downloadName);

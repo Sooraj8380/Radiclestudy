@@ -297,7 +297,6 @@ class DemoBookingController extends Controller
                     'display_full'    => "{$slot['display_start']} - {$slot['display_end']}",
                     'available_count' => $freeCount,
                     'available_badge' => $freeCount > 1 ? "{$freeCount} available" : "1 available",
-                    'faculty_ids'     => collect($freeFaculties)->pluck('id')->toArray(),
                 ];
             }
         }
@@ -356,14 +355,43 @@ class DemoBookingController extends Controller
 
         $subject = trim($validated['subject']);
         $timeSlot = trim($validated['time_slot']);
-        $demoDate = Carbon::parse($validated['demo_date'])->format('Y-m-d');
-        $dayOfWeek = Carbon::parse($demoDate)->format('l');
 
-        // Extract start and end times
-        $parts = explode('-', $timeSlot);
-        $startTime = isset($parts[0]) ? trim($parts[0]) : '10:00';
-        $endTime = isset($parts[1]) ? trim($parts[1]) : '10:30';
+        try {
+            $targetDate = Carbon::parse($validated['demo_date'])->startOfDay();
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => 'Invalid demo date provided.'], 422);
+        }
+
+        $daysAhead = (int) AppSetting::get('demo_booking_days_ahead', 5);
+        $today = Carbon::today();
+        $maxAllowedDate = $today->copy()->addDays($daysAhead)->endOfDay();
+
+        if ($targetDate->lt($today)) {
+            return response()->json(['success' => false, 'message' => 'Cannot book a demo class on a past date.'], 422);
+        }
+        if ($targetDate->gt($maxAllowedDate)) {
+            return response()->json(['success' => false, 'message' => "Selected date is beyond the allowed booking window ({$daysAhead} days from today)."], 422);
+        }
+
+        $demoDate = $targetDate->format('Y-m-d');
+        $dayOfWeek = $targetDate->format('l');
+
         $slotDuration = (int) AppSetting::get('demo_booking_slot_duration', 30);
+        $startHourStr = AppSetting::get('demo_booking_start_time', '07:00');
+        $endHourStr = AppSetting::get('demo_booking_end_time', '22:30');
+
+        $candidateSlots = $this->generateCandidateSlots($startHourStr, $endHourStr, $slotDuration);
+        $matchedCandidate = collect($candidateSlots)->firstWhere('time_slot', $timeSlot);
+        if (!$matchedCandidate) {
+            return response()->json(['success' => false, 'message' => 'Invalid or unsupported demo time slot selected.'], 422);
+        }
+
+        $startTime = $matchedCandidate['start_time'];
+        $endTime = $matchedCandidate['end_time'];
+
+        if ($targetDate->isToday() && Carbon::parse($demoDate . ' ' . $startTime)->addMinutes(15)->lt(Carbon::now())) {
+            return response()->json(['success' => false, 'message' => 'This time slot has already passed. Please select an upcoming slot.'], 422);
+        }
 
         // Find matching faculties and pick an available tutor
         $faculties = Faculty::getMatchingFaculties($enquiry->curriculum, $enquiry->grade, $subject);

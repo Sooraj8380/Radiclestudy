@@ -211,7 +211,13 @@ class FacultyController extends Controller
         $request->validate([
             'name' => ['required', 'string', 'max:60'],
             'email' => ['required', 'string', 'email', 'max:60', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:6', 'max:60', 'confirmed'],
+            'password' => [
+                'required',
+                'string',
+                'max:60',
+                'confirmed',
+                PasswordRule::min(8)->letters()->mixedCase()->numbers()->symbols(),
+            ],
             'phone' => ['required', 'string', 'max:15', 'regex:/^[0-9]+$/'],
             'address' => ['required', 'string', 'max:120'],
             'country' => ['nullable', 'string', 'max:100'],
@@ -390,7 +396,13 @@ class FacultyController extends Controller
         $request->validate([
             'name' => ['required', 'string', 'max:60'],
             'email' => ['required', 'string', 'email', 'max:60', 'unique:users,email,' . $user->id],
-            'password' => ['nullable', 'string', 'min:6', 'max:60', 'confirmed'],
+            'password' => [
+                'nullable',
+                'string',
+                'max:60',
+                'confirmed',
+                PasswordRule::min(8)->letters()->mixedCase()->numbers()->symbols(),
+            ],
             'phone' => ['required', 'string', 'max:15', 'regex:/^[0-9]+$/'],
             'address' => ['required', 'string', 'max:120'],
             'country' => ['nullable', 'string', 'max:100'],

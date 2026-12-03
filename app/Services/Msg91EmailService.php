@@ -176,9 +176,10 @@ class Msg91EmailService
 
             if ($isError || !$response->successful()) {
                 Log::error("MSG91 Email error response [{$templateId}] for {$userType} ({$cleanEmail}): " . json_encode($errorMsg), [
-                    'payload'  => $payload,
-                    'response' => $body ?? $response->body(),
-                    'status'   => $response->status(),
+                    'template_id' => $templateId,
+                    'recipient'   => $cleanEmail,
+                    'response'    => $body ?? $response->body(),
+                    'status'      => $response->status(),
                 ]);
                 return ['success' => false, 'error' => $errorMsg];
             }

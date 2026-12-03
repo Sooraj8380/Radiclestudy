@@ -166,7 +166,7 @@
                                     <th class="fw-bold text-dark fs-13">Tuition ID</th>
                                     <th class="fw-bold text-dark fs-13">Student Details</th>
                                     <th class="fw-bold text-dark fs-13">Assigned Date</th>
-                                    <th class="text-end pe-3 fw-bold text-dark fs-13" style="min-width: 120px;">Actions</th>
+                                    <th class="text-end pe-3 fw-bold text-dark fs-13" style="min-width: 150px;">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -178,6 +178,7 @@
                                         $tId = 'RSTU-' . str_pad($ts->id, 7, '0', STR_PAD_LEFT);
                                         $studentProfileId = $ts->student_detail_id ?? $studentDetail?->id;
                                         $applicationId = $ts->application_id ?? $ts->application?->id;
+                                        $activeExtraHrs = $ts->extraHourAssignments->where('status', 'active')->sum('total_hours');
                                     @endphp
                                     <tr>
                                         <td class="ps-3 fw-medium text-secondary fs-13">{{ $idx + 1 }}</td>
@@ -199,6 +200,11 @@
                                             @if($sEnroll)
                                                 <small class="text-muted fs-11 d-block">Enrollment #: {{ $sEnroll }}</small>
                                             @endif
+                                            @if($activeExtraHrs > 0)
+                                                <span class="badge border px-1.5 py-0.5 fs-10 mt-1" style="background-color: #f4f3ff; color: #5925dc;">
+                                                    <i class="ti ti-clock-plus me-0.5"></i>{{ $activeExtraHrs }} Extra Hr(s)
+                                                </span>
+                                            @endif
                                         </td>
                                         <td class="fs-13">
                                             <span class="text-secondary">
@@ -207,6 +213,11 @@
                                         </td>
                                         <td class="text-end pe-3 fs-13">
                                             <div class="d-inline-flex align-items-center gap-1">
+                                                <a href="{{ route('admin.extra_hours.assign', ['tuitionSubjectId' => $ts->id, 'batch_id' => $batch->id]) }}" 
+                                                   class="btn btn-icon btn-sm btn-light border text-success" 
+                                                   title="Assign Extra Hours for {{ $sName }}">
+                                                    <i class="ti ti-clock-plus fs-15"></i>
+                                                </a>
                                                 @if($studentProfileId)
                                                     <a href="{{ route('admin.students.show', $studentProfileId) }}" 
                                                        class="btn btn-icon btn-sm btn-light border text-primary" 

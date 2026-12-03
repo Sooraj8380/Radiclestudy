@@ -27,8 +27,10 @@ class GoogleAccount extends Model
     ];
 
     protected $casts = [
-        'expires_at' => 'datetime',
-        'is_default' => 'boolean',
+        'access_token'  => 'encrypted',
+        'refresh_token' => 'encrypted',
+        'expires_at'    => 'datetime',
+        'is_default'    => 'boolean',
     ];
 
     public function user()

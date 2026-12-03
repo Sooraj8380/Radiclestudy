@@ -293,7 +293,7 @@
 
                                     <!-- Attachment / Link -->
                                     <td>
-                                        @if ($note->file_path && file_exists(public_path($note->file_path)))
+                                        @if ($note->hasStoredFile())
                                             <a href="{{ route('faculty.class-notes.download', $note->id) }}" class="text-decoration-none d-flex align-items-center text-primary" title="Download {{ $note->file_name }}">
                                                 <i class="ti ti-download me-1 fs-16"></i>
                                                 <div class="text-truncate" style="max-width: 140px;">
@@ -326,7 +326,7 @@
                                     <!-- Actions -->
                                     <td class="text-end pe-3">
                                         <div class="d-inline-flex align-items-center gap-1">
-                                            @if ($note->file_path && file_exists(public_path($note->file_path)))
+                                            @if ($note->hasStoredFile())
                                                 <a href="{{ route('faculty.class-notes.download', $note->id) }}" class="btn btn-sm btn-light text-primary border py-1 px-2 fs-12" title="Download File">
                                                     <i class="ti ti-download"></i>
                                                 </a>
