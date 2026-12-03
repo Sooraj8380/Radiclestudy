@@ -284,28 +284,41 @@ class AutomatedAcademyWorkflowTest extends TestCase
         ]);
 
         $withExtra = $billingService->calculateStudentBilling($this->student, $billingMonth);
-        $this->assertEquals(11, $withExtra['total_classes']); // 9 regular + 2 active extra
-        $this->assertEquals(11.0, $withExtra['total_hours']);
-        $this->assertEquals(5500.00, $withExtra['total_payable']); // 11 * 500 = 5500
+        // Same-month extra hours are NOT billed in November; they carry forward separately to December
+        $this->assertEquals(9, $withExtra['total_classes']);
+        $this->assertEquals(9.0, $withExtra['total_hours']);
+        $this->assertEquals(4500.00, $withExtra['total_payable']);
 
-        // Verify Admin Payments list, Admin Payments detail, and Student Fees view all match ₹5,500
+        // December 2026 advance billing (Dec 1 is Tuesday -> Mondays: 7,14,21,28 = 4; Wednesdays: 2,9,16,23,30 = 5 -> 9 regular + 2 carried-forward Nov extra = 11)
+        $decBilling = $billingService->calculateStudentBilling($this->student, 'December 2026');
+        $this->assertEquals(9, $decBilling['regular_classes']);
+        $this->assertEquals(2, $decBilling['extra_classes']);
+        $this->assertEquals(11, $decBilling['total_classes']);
+        $this->assertEquals(11.0, $decBilling['total_hours']);
+        $this->assertEquals(4500.00, $decBilling['regular_payable']);
+        $this->assertEquals(1000.00, $decBilling['extra_payable']);
+        $this->assertEquals(5500.00, $decBilling['total_payable']);
+        $this->assertCount(1, $decBilling['previous_extra_hours']);
+        $this->assertEquals('November 2026', $decBilling['previous_extra_hours'][0]['reference_month']);
+
+        // Verify Admin Payments list, Admin Payments detail, and Student Fees view all match ₹4,500 for November
         $this->actingAs($this->adminUser)
             ->get(route('admin.payments.index', ['payment_month' => $billingMonth]))
             ->assertOk()
             ->assertViewHas('students', function ($paginator) {
                 $row = collect($paginator->items())->firstWhere('id', $this->student->id);
-                return $row && (float) $row->expected_monthly_fee === 5500.00;
+                return $row && (float) $row->expected_monthly_fee === 4500.00;
             });
 
         $this->actingAs($this->adminUser)
             ->get(route('admin.payments.student', ['id' => $this->student->id, 'month' => $billingMonth]))
             ->assertOk()
-            ->assertViewHas('billingData', fn($bd) => (float) $bd['total_payable'] === 5500.00);
+            ->assertViewHas('billingData', fn($bd) => (float) $bd['total_payable'] === 4500.00);
 
         $this->actingAs($this->studentUser)
             ->get(route('student.fees', ['month' => $billingMonth]))
             ->assertOk()
-            ->assertViewHas('billingData', fn($bd) => (float) $bd['total_payable'] === 5500.00);
+            ->assertViewHas('billingData', fn($bd) => (float) $bd['total_payable'] === 4500.00);
 
         // B2 & B3: Mid-month joining (Nov 16 -> Mondays: 16,23,30 = 3; Wednesdays: 18,25 = 2 -> 5 classes) & dropped on Nov 23 (Mondays: 16,23 = 2; Wed: 18 = 1 -> 3 classes)
         $tsProrated = $this->createTwoClassesPerWeekSubject('2026-11-16', 500.00, 'dropped', '2026-11-23');

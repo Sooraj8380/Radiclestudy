@@ -32,16 +32,17 @@ return [
     ],
 
     'msg91' => [
-        'auth_key'                => env('MSG91_AUTH_KEY', '568925Apzx7sh0kxB6ab20d09P1'),
-        'integrated_number'       => env('MSG91_INTEGRATED_NUMBER', '919946212346'),
-        'whatsapp_namespace'      => env('MSG91_WHATSAPP_NAMESPACE', '12fc6f6b_d1b3_47fe_8d17_5df991485d78'),
-        'admin_number'            => env('MSG91_ADMIN_WHATSAPP_NUMBER', '919946212346'),
+        'auth_key'                => env('MSG91_AUTH_KEY'),
+        'integrated_number'       => env('MSG91_INTEGRATED_NUMBER'),
+        'whatsapp_namespace'      => env('MSG91_WHATSAPP_NAMESPACE'),
+        'admin_number'            => env('MSG91_ADMIN_WHATSAPP_NUMBER'),
         'link_base_url'           => env('MSG91_LINK_BASE_URL', env('APP_URL')),
         'demo_template_name'      => env('MSG91_DEMO_TEMPLATE_NAME', '30_minute_free_demo_class_student'),
         'email_domain'            => env('MSG91_EMAIL_DOMAIN', 'radiclestudy.com'),
         'from_email'              => env('MSG91_FROM_EMAIL', 'info@radiclestudy.com'),
         'from_name'               => env('MSG91_FROM_NAME', 'Radicle Study'),
         'credentials_template_id' => env('MSG91_CREDENTIALS_TEMPLATE_ID', 'template_11_11_2026_16_11_2'),
+        'final_reminder_template' => env('MSG91_FINAL_REMINDER_TEMPLATE', 'monthly_payment_reminder_second_reminder'),
     ],
 
     'google' => [
@@ -51,8 +52,9 @@ return [
     ],
 
     'razorpay' => [
-        'key'    => env('RAZORPAY_KEY', 'rzp_test_TrJnclpH04On66'),
-        'secret' => env('RAZORPAY_SECRET', 'C1xDfdo4v5WuP7BCCBXOaaiF'),
+        'key'            => env('RAZORPAY_KEY'),
+        'secret'         => env('RAZORPAY_SECRET'),
+        'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),
     ],
 
 ];

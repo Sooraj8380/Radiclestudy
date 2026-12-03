@@ -136,32 +136,32 @@ class AdminNotificationController extends Controller
 
     /**
      * Payment Notifications View:
-     * Lists students who did NOT pay the tuition fees after 2 DAYS of the second reminder sent.
+     * Lists students who did NOT pay tuition fees after the Final Reminder (12th of the month).
      */
     public function payment(Request $request)
     {
-        $now = Carbon::now();
-        $twoDaysAgo = Carbon::now()->subDays(2);
-        $selectedMonth = $request->input('month', Carbon::now()->format('F Y'));
+        $now = Carbon::now('Asia/Kolkata');
+        $oneDayAgo = $now->copy()->subDay();
+        $selectedMonth = $request->input('month', $now->format('F Y'));
         $search = trim($request->input('search', ''));
 
-        // Query invoices with unpaid balance
+        // Query invoices with unpaid balance past the 12th Final Reminder
         $query = TuitionInvoice::with(['studentDetail.tuitionSubjects'])
             ->where('balance_amount', '>', 0)
             ->where('status', '!=', 'paid')
-            ->where(function ($q) use ($twoDaysAgo, $selectedMonth, $now) {
-                // Case 1: 2nd reminder was dispatched and >= 2 days have elapsed
-                $q->where(function ($sub) use ($twoDaysAgo) {
-                    $sub->whereNotNull('second_reminder_sent_at')
-                        ->where('second_reminder_sent_at', '<=', $twoDaysAgo);
+            ->where(function ($q) use ($oneDayAgo, $selectedMonth, $now) {
+                // Case 1: Final reminder was dispatched and >= 1 day has elapsed
+                $q->where(function ($sub) use ($oneDayAgo) {
+                    $sub->whereNotNull('final_reminder_sent_at')
+                        ->where('final_reminder_sent_at', '<=', $oneDayAgo);
                 });
 
-                // Case 2: Fallback for invoices where reminder was not recorded in DB,
-                // but the calendar date is on or past the 12th of that month (10th + 2 days)
+                // Case 2: Fallback when final reminder timestamp was not recorded,
+                // and calendar date is on or past the 13th (day after 12th Final Reminder)
                 $dayOfMonth = (int) $now->format('j');
-                if ($dayOfMonth >= 12) {
+                if ($dayOfMonth >= 13) {
                     $q->orWhere(function ($sub) use ($selectedMonth) {
-                        $sub->whereNull('second_reminder_sent_at');
+                        $sub->whereNull('final_reminder_sent_at');
                         if ($selectedMonth !== 'all') {
                             $sub->where('billing_month', $selectedMonth);
                         }
@@ -186,7 +186,7 @@ class AdminNotificationController extends Controller
             });
         }
 
-        $invoices = $query->latest('second_reminder_sent_at')->paginate(15)->withQueryString();
+        $invoices = $query->latest('final_reminder_sent_at')->paginate(15)->withQueryString();
 
         // Summary Statistics
         $totalOverdueAmount = (clone $query)->sum('balance_amount');
@@ -199,7 +199,7 @@ class AdminNotificationController extends Controller
             ->pluck('billing_month');
 
         if ($availableMonths->isEmpty()) {
-            $availableMonths = collect([Carbon::now()->format('F Y')]);
+            $availableMonths = collect([$now->format('F Y')]);
         }
 
         return view('admin.notifications.payment', compact(
@@ -209,12 +209,12 @@ class AdminNotificationController extends Controller
             'totalOverdueAmount',
             'defaulterCount',
             'search',
-            'twoDaysAgo'
+            'oneDayAgo'
         ));
     }
 
     /**
-     * Resend final WhatsApp payment notice to student after the 2-day reminder deadline.
+     * Resend final WhatsApp payment notice to student after the final reminder deadline.
      */
     public function resendPaymentReminder($id, Request $request, Msg91WhatsAppService $whatsAppService)
     {
@@ -229,12 +229,12 @@ class AdminNotificationController extends Controller
             return back()->with('error', 'Razorpay payment URL is missing. Please generate invoice payment link first.');
         }
 
-        $res = $whatsAppService->sendMonthlySecondReminder($student, $invoice);
+        $res = $whatsAppService->sendMonthlyFinalReminder($student, $invoice);
 
         if ($res['success']) {
             $invoice->update([
-                'second_reminder_sent_at' => now(),
-                'second_reminder_notes'   => 'Final notice re-dispatched manually on ' . now()->format('d M Y H:i'),
+                'final_reminder_sent_at' => now(),
+                'final_reminder_notes'   => 'Final notice re-dispatched manually on ' . now()->format('d M Y H:i'),
             ]);
 
             return back()->with('success', "Final payment reminder notice successfully re-sent to {$student->student_name} via MSG91 WhatsApp!");
@@ -250,9 +250,10 @@ class AdminNotificationController extends Controller
     {
         $today    = Carbon::today()->toDateString();
         $tomorrow = Carbon::tomorrow()->toDateString();
-        $twoDaysAgo = Carbon::now()->subDays(2);
-        $currentMonth = Carbon::now()->format('F Y');
-        $dayOfMonth = (int) Carbon::now()->format('j');
+        $now = Carbon::now('Asia/Kolkata');
+        $oneDayAgo = $now->copy()->subDay();
+        $currentMonth = $now->format('F Y');
+        $dayOfMonth = (int) $now->format('j');
 
         // Tomorrow's followups (listed today) + overdue
         $followupTomorrow = Enquiry::whereIn('status', ['new', 'followup'])
@@ -269,18 +270,18 @@ class AdminNotificationController extends Controller
 
         $followupTotal = $followupTomorrow + $followupToday + $followupMissed;
 
-        // Payment: Students with balance unpaid 2+ days after 2nd reminder
+        // Payment: Students with balance unpaid after 12th Final Reminder
         $paymentDefaulters = TuitionInvoice::where('balance_amount', '>', 0)
             ->where('status', '!=', 'paid')
-            ->where(function ($q) use ($twoDaysAgo, $currentMonth, $dayOfMonth) {
-                $q->where(function ($sub) use ($twoDaysAgo) {
-                    $sub->whereNotNull('second_reminder_sent_at')
-                        ->where('second_reminder_sent_at', '<=', $twoDaysAgo);
+            ->where(function ($q) use ($oneDayAgo, $currentMonth, $dayOfMonth) {
+                $q->where(function ($sub) use ($oneDayAgo) {
+                    $sub->whereNotNull('final_reminder_sent_at')
+                        ->where('final_reminder_sent_at', '<=', $oneDayAgo);
                 });
 
-                if ($dayOfMonth >= 12) {
+                if ($dayOfMonth >= 13) {
                     $q->orWhere(function ($sub) use ($currentMonth) {
-                        $sub->whereNull('second_reminder_sent_at')
+                        $sub->whereNull('final_reminder_sent_at')
                             ->where('billing_month', $currentMonth);
                     });
                 }

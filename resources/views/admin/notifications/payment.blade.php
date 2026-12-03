@@ -9,7 +9,7 @@
                 <i class="ti ti-alert-triangle text-danger fs-24"></i> Tuition Payment Notifications
             </h4>
             <p class="text-muted fs-13 mb-0">
-                Listing enrolled students who have <strong>not paid tuition fees 2+ days after the second payment reminder</strong> was sent.
+                Listing enrolled students who have <strong>not paid tuition fees after the 12th Final Reminder</strong> was sent.
             </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -49,7 +49,7 @@
                         </span>
                         <h3 class="fw-bold mb-0 mt-1" style="color: #1F2937; font-size: 1.85rem;">{{ $defaulterCount }}</h3>
                         <small class="fw-semibold fs-11 mt-1 d-inline-flex align-items-center gap-1" style="color: #DC2626;">
-                            <i class="ti ti-clock-exclamation fs-13"></i> 2+ Days Past 2nd Reminder
+                            <i class="ti ti-clock-exclamation fs-13"></i> Past 12th Final Reminder
                         </small>
                     </div>
                     <div class="avatar avatar-lg rounded-circle d-flex align-items-center justify-content-center" style="width: 52px; height: 52px; background-color: #FEE2E2; color: #DC2626;">
@@ -82,11 +82,11 @@
             <div class="card shadow-sm h-100 rounded-3 border-0" style="background-color: #FAF5FF; border: 1px solid #E9D5FF !important; border-left: 4px solid #9333EA !important;">
                 <div class="card-body p-3">
                     <div class="d-flex align-items-center justify-content-between mb-1">
-                        <span class="fs-12 text-uppercase fw-bold" style="color: #6B21A8; letter-spacing: 0.5px;">Billing Cycle & 2-Day Rule</span>
+                        <span class="fs-12 text-uppercase fw-bold" style="color: #6B21A8; letter-spacing: 0.5px;">Billing Cycle & Reminder Rule</span>
                         <span class="badge fs-11 fw-semibold" style="background-color: #F3E8FF; color: #7E22CE; border: 1px solid #D8B4FE;">Enforced</span>
                     </div>
                     <p class="fs-12 mb-0 mt-1" style="color: #475569; line-height: 1.5;">
-                        Monthly 2nd reminders are sent on the <strong>10th</strong>. After <strong>2 full grace days</strong>, students with pending balances are elevated here for recovery.
+                        Advance invoices generate on the <strong>last day of the month</strong> (due <strong>1st</strong>). Reminders run on the <strong>5th</strong>, <strong>10th</strong>, and <strong>Final on 12th</strong>. Unpaid accounts after the 12th appear here.
                     </p>
                 </div>
             </div>
@@ -132,7 +132,7 @@
                             <th style="min-width: 180px;">Contact Info</th>
                             <th style="min-width: 170px;">Billing Month & Invoice</th>
                             <th style="min-width: 210px;">Fee & Balance Due</th>
-                            <th style="min-width: 200px;">2nd Reminder Status</th>
+                            <th style="min-width: 200px;">Final Reminder Status</th>
                             <th class="text-end pe-3" style="min-width: 180px;">Actions</th>
                         </tr>
                     </thead>
@@ -140,12 +140,11 @@
                         @forelse ($invoices as $index => $invoice)
                             @php
                                 $student = $invoice->studentDetail;
-                                $reminderDate = $invoice->second_reminder_sent_at ? \Carbon\Carbon::parse($invoice->second_reminder_sent_at) : null;
-                                $now = \Carbon\Carbon::now();
+                                $reminderDate = $invoice->final_reminder_sent_at ? \Carbon\Carbon::parse($invoice->final_reminder_sent_at) : null;
+                                $now = \Carbon\Carbon::now('Asia/Kolkata');
 
-                                // Calculate days elapsed since 2nd reminder
+                                // Calculate days elapsed since Final reminder
                                 $daysSinceReminder = $reminderDate ? (int) $reminderDate->diffInDays($now) : null;
-                                $daysPastDeadline = $daysSinceReminder !== null ? ($daysSinceReminder - 2) : 0;
 
                                 $cleanPhone = preg_replace('/[^0-9]/', '', $student?->phone_number ?? '');
                                 $waUrl = !empty($cleanPhone) ? 'https://wa.me/' . $cleanPhone . '?text=' . urlencode("Dear Parent/Student, this is an urgent reminder regarding {$student?->student_name}'s pending tuition fee of ₹" . number_format($invoice->balance_amount, 2) . " for " . $invoice->billing_month . ". Kindly complete payment using link: " . ($invoice->public_url ?: $invoice->payment_url)) : '#';
@@ -226,13 +225,13 @@
                                     @if ($reminderDate)
                                         <div class="fs-12">
                                             <span class="badge bg-danger text-white py-1 px-2 d-inline-flex align-items-center gap-1">
-                                                <i class="ti ti-bell-ringing fs-12"></i> 2nd Reminder Sent
+                                                <i class="ti ti-bell-ringing fs-12"></i> Final Reminder Sent
                                             </span>
                                             <div class="fw-semibold text-dark mt-1 fs-11">
                                                 {{ $reminderDate->format('d M Y, h:i A') }}
                                             </div>
                                             <span class="badge bg-warning-subtle text-dark border border-warning fs-10 mt-1">
-                                                {{ $daysSinceReminder }} days ago (+{{ max(0, $daysPastDeadline) }}d past grace)
+                                                {{ $daysSinceReminder }} day(s) past final notice
                                             </span>
                                         </div>
                                     @else
@@ -240,7 +239,7 @@
                                             <span class="badge bg-danger-subtle text-danger border border-danger py-1 px-2">
                                                 <i class="ti ti-clock-exclamation me-1"></i> Auto-flagged (Past Day 12)
                                             </span>
-                                            <small class="text-muted d-block fs-10 mt-1">Schedule date exceeded with unpaid balance</small>
+                                            <small class="text-muted d-block fs-10 mt-1">Final reminder deadline exceeded with unpaid balance</small>
                                         </div>
                                     @endif
                                 </td>
@@ -285,7 +284,7 @@
                                         <i class="ti ti-circle-check fs-48 text-success d-block mb-2"></i>
                                         <h6 class="fw-bold text-dark">No Payment Defaulters Found</h6>
                                         <p class="text-muted fs-13 mb-3">
-                                            All students are either up to date with their tuition fees, or are still within their 2-day grace period following the 2nd reminder.
+                                            All students are either up to date with their tuition fees, or have not passed the 12th Final Reminder deadline.
                                         </p>
                                         <a href="{{ route('admin.payments.index') }}" class="btn btn-sm btn-primary">
                                             Go to Student Payments Desk

@@ -9,12 +9,53 @@ class RazorpayService
 {
     protected string $key;
     protected string $secret;
+    protected string $webhookSecret;
     protected string $baseUrl = 'https://api.razorpay.com/v1';
 
     public function __construct()
     {
-        $this->key = config('services.razorpay.key', 'rzp_test_TrJnclpH04On66');
-        $this->secret = config('services.razorpay.secret', 'C1xDfdo4v5WuP7BCCBXOaaiF');
+        $this->key = (string) config('services.razorpay.key', '');
+        $this->secret = (string) config('services.razorpay.secret', '');
+        $this->webhookSecret = (string) config('services.razorpay.webhook_secret', '');
+    }
+
+    /**
+     * Verify Razorpay Payment Link redirect callback HMAC-SHA256 signature.
+     */
+    public function verifyPaymentLinkSignature(
+        string $linkId,
+        string $referenceId,
+        string $status,
+        string $paymentId,
+        string $signature
+    ): bool {
+        if ($this->secret === '' || $signature === '' || $linkId === '' || $paymentId === '') {
+            return false;
+        }
+
+        $payload = "{$linkId}|{$referenceId}|{$status}|{$paymentId}";
+        $expected = hash_hmac('sha256', $payload, $this->secret);
+
+        return hash_equals($expected, $signature);
+    }
+
+    /**
+     * Verify Razorpay Webhook X-Razorpay-Signature header.
+     */
+    public function verifyWebhookSignature(string $rawPayload, string $signature): bool
+    {
+        if ($this->webhookSecret === '' || $signature === '') {
+            return false;
+        }
+
+        $expected = hash_hmac('sha256', $rawPayload, $this->webhookSecret);
+
+        return hash_equals($expected, $signature);
+    }
+
+    public function hasWebhookSecret(): bool
+    {
+        return $this->webhookSecret !== '';
     }
 
     /**

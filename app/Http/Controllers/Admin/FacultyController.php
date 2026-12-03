@@ -591,14 +591,19 @@ class FacultyController extends Controller
             $faculties = Faculty::getMatchingFaculties(null, null, $subject);
         }
 
-        $result = $faculties->map(function ($f) {
-            return [
-                'id' => $f->id,
-                'name' => $f->user?->name ?? 'Faculty #' . $f->id,
-                'faculty_code' => $f->faculty_code,
+        $isAdmin = auth()->check() && auth()->user()->isAdmin();
+
+        $result = $faculties->map(function ($f) use ($isAdmin) {
+            $item = [
+                'id'            => $f->id,
+                'name'          => $f->user?->name ?? 'Faculty #' . $f->id,
+                'faculty_code'  => $f->faculty_code,
                 'qualification' => $f->qualification,
-                'phone' => $f->phone,
             ];
+            if ($isAdmin) {
+                $item['phone'] = $f->phone;
+            }
+            return $item;
         });
 
         return response()->json($result);
@@ -949,12 +954,17 @@ class FacultyController extends Controller
         $excludeBatchId = $request->query('exclude_batch_id') ? (int) $request->query('exclude_batch_id') : null;
         $excludeTuitionId = $request->query('exclude_tuition_id') ? (int) $request->query('exclude_tuition_id') : null;
 
-        $schedulesData = $faculty->getAllOccupiedSchedules($excludeBatchId, $excludeTuitionId);
+        // Keep occupied_map / overlap_map strictly for recurring classes (batch & 1-on-1);
+        // upcoming one-time demos are returned separately in demo_classes & demo_overlap_map.
+        $schedulesData = $faculty->getAllOccupiedSchedules($excludeBatchId, $excludeTuitionId, null, false);
+        $facultyTz = \App\Services\TimezoneService::normalizeTimezone($faculty->timezone, $faculty->country);
 
-        $demoClasses = \App\Models\EnquiryDemoClass::with('enquiry:id,student_name')
+        $demoClasses = \App\Models\EnquiryDemoClass::with('enquiry:id,student_name,status')
+            ->upcoming()
             ->where('faculty_id', $faculty->id)
-            ->where('status', 'scheduled')
-            ->get(['id', 'enquiry_id', 'demo_date', 'time_slot', 'start_time', 'end_time', 'subject'])
+            ->get(['id', 'enquiry_id', 'demo_date', 'time_slot', 'start_time', 'end_time', 'subject', 'status'])
+            ->filter(fn($dc) => $dc->isActiveUpcoming($facultyTz))
+            ->values()
             ->map(function ($dc) {
                 return [
                     'id'           => $dc->id,
@@ -969,18 +979,19 @@ class FacultyController extends Controller
             });
 
         return response()->json([
-            'success'         => true,
-            'faculty'         => [
+            'success'          => true,
+            'faculty'          => [
                 'id'            => $faculty->id,
                 'name'          => $faculty->user?->name ?? $faculty->faculty_code,
                 'faculty_code'  => $faculty->faculty_code,
                 'qualification' => $faculty->qualification,
             ],
-            'occupied'        => $schedulesData['list'],
-            'occupied_map'    => (object) $schedulesData['map'],
-            'overlap_map'     => (object) ($schedulesData['overlap_map'] ?? []),
-            'available_slots' => $faculty->available_slots ?? [],
-            'demo_classes'    => $demoClasses,
+            'occupied'         => $schedulesData['list'],
+            'occupied_map'     => (object) $schedulesData['map'],
+            'overlap_map'      => (object) ($schedulesData['overlap_map'] ?? []),
+            'demo_overlap_map' => (object) ($schedulesData['demo_overlap_map'] ?? []),
+            'available_slots'  => $faculty->available_slots ?? [],
+            'demo_classes'     => $demoClasses,
         ]);
     }
 }

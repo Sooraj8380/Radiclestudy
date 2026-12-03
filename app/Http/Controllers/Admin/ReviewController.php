@@ -60,7 +60,8 @@ class ReviewController extends Controller
             File::makeDirectory($uploadDir, 0755, true, true);
         }
 
-        $filename = 'review_video_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+        $ext = strtolower($file->extension() ?: 'mp4');
+        $filename = 'review_video_' . time() . '_' . uniqid() . '.' . $ext;
         $file->move($uploadDir, $filename);
 
         Review::create([
@@ -105,7 +106,8 @@ class ReviewController extends Controller
             File::makeDirectory($uploadDir, 0755, true, true);
         }
 
-        $filename = 'review_video_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+        $ext = strtolower($file->extension() ?: 'mp4');
+        $filename = 'review_video_' . time() . '_' . uniqid() . '.' . $ext;
         $file->move($uploadDir, $filename);
 
         $review->update([

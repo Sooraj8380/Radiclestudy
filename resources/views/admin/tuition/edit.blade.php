@@ -1144,6 +1144,15 @@
     color: #ffffff !important;
     font-weight: 600;
 }
+.slot-demo-notice {
+    border: 1.5px dashed #fbbf24 !important;
+}
+.slot-demo-notice .demo-notice-sub {
+    color: #fef3c7 !important;
+    font-size: 9px;
+    display: block;
+    line-height: 1.1;
+}
 .slot-faculty-unavailable {
     background-color: #f8fafc !important;
     border: 1px dashed #cbd5e1 !important;
@@ -1545,6 +1554,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (facultyViewLinkWrap) facultyViewLinkWrap.classList.add('d-none');
             facultyOccupiedMap = {};
             facultyOverlapMap = {};
+            facultyDemoOverlapMap = {};
             facultyAvailableSlots = [];
             selectedSlots = [];
             renderCalendarGrid();
@@ -1561,6 +1571,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     let facultyAvailableSlots = [];
     let facultyOverlapMap = {};
+    let facultyDemoOverlapMap = {};
+
+    function confirmOneTimeDemoNotice(day, slot) {
+        if (isSlotSelected(day, slot)) return true;
+        const demoOv = facultyDemoOverlapMap[`${day}_${slot}`];
+        if (!demoOv) return true;
+        const demoSummary = (demoOv.demos || [demoOv.conflicting_with]).filter(Boolean).map(d => {
+            const dt = d.demo_date ? ' on ' + d.demo_date : '';
+            return '• ' + (d.title || 'Demo') + dt + ' (' + (d.time_slot || '') + ')';
+        }).join('\n');
+        return confirm('ℹ️ One-Time Demo Class Notice:\n\n' +
+            'This tutor has an upcoming 30-min demo class on ' + day + ':\n' + demoSummary + '\n\n' +
+            'Because a demo is only for that specific date, you can still assign this permanent weekly slot (and handle or reschedule only that single date if needed).\n\n' +
+            'Do you want to select this permanent weekly slot?');
+    }
 
     function loadFacultySchedule(facId) {
         if (!facId) return;
@@ -1570,10 +1595,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (data.success) {
                     facultyOccupiedMap = data.occupied_map || {};
                     facultyOverlapMap = data.overlap_map || {};
+                    facultyDemoOverlapMap = data.demo_overlap_map || {};
                     facultyAvailableSlots = Array.isArray(data.available_slots) ? data.available_slots : [];
                 } else {
                     facultyOccupiedMap = {};
                     facultyOverlapMap = {};
+                    facultyDemoOverlapMap = {};
                     facultyAvailableSlots = [];
                 }
                 renderCalendarGrid();
@@ -1583,6 +1610,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 console.error('Error fetching faculty schedule:', err);
                 facultyOccupiedMap = {};
                 facultyOverlapMap = {};
+                facultyDemoOverlapMap = {};
                 facultyAvailableSlots = [];
                 renderCalendarGrid();
                 updateSaveButtonState();
@@ -1693,7 +1721,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     box.title = `Overlap Conflict: Collides with selected ${day} (${conflictWithSelected.time_slot})`;
                 } else {
                     const isAvail = facultyAvailableSlots.includes(key) || (String(facultySelect.value) === String(initialFacultyId) && initialSlots.includes(key));
-                    if (isAvail) {
+                    const demoOverlap = facultyDemoOverlapMap[key];
+                    if (isAvail && demoOverlap) {
+                        const demoRef = demoOverlap.conflicting_with || {};
+                        const demoDateTag = demoRef.demo_date ? ` (${demoRef.demo_date})` : '';
+                        box.classList.add('slot-faculty-available', 'slot-demo-notice');
+                        box.title = `Available for weekly class • 1-Time ${demoRef.title || 'Demo'}${demoDateTag} (${demoRef.time_slot || ''})`;
+                        text.innerHTML = `<i class="ti ti-check me-0.5 text-white"></i> <span class="text-white">Available</span><span class="demo-notice-sub text-truncate" style="max-width: 95px;">1-Time ${demoRef.title || 'Demo'}${demoDateTag}</span>`;
+                    } else if (isAvail) {
                         box.classList.add('slot-faculty-available');
                         text.innerHTML = '<i class="ti ti-check me-0.5 text-white"></i> <span class="text-white">Available</span>';
                     } else {
@@ -1782,6 +1817,11 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
+        // Check one-time upcoming demo notice (non-blocking warning)
+        if (!confirmOneTimeDemoNotice(day, slot)) {
+            return;
+        }
+
         // Check student commitment conflict only when SELECTING a new slot
         if (!isSlotSelected(day, slot) && studentScheduleData && studentScheduleData.committed_map) {
             const studentCommitment = studentScheduleData.committed_map[day + '_' + slot];
@@ -1821,6 +1861,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (ov && !isOwn && !isOwnOv) {
             alert(`⚠️ Overlap Conflict: ${ov.message || 'Staff has an overlapping class schedule on ' + day + ' (' + slot + ').'}`);
+            return;
+        }
+
+        if (!confirmOneTimeDemoNotice(day, slot)) {
             return;
         }
 

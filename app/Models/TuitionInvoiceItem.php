@@ -13,9 +13,12 @@ class TuitionInvoiceItem extends Model
 
     protected $fillable = [
         'tuition_invoice_id',
+        'item_type',
+        'reference_month',
         'tuition_subject_id',
         'batch_id',
         'course_name',
+        'description',
         'course_type',
         'joined_date',
         'billed_classes',

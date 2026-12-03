@@ -24,6 +24,7 @@ class StudentAuth extends Model
 
     protected $hidden = [
         'password',
+        'plain_password',
     ];
 
     /**
@@ -43,13 +44,17 @@ class StudentAuth extends Model
     }
 
     /**
-     * Generate a secure, readable random password.
+     * Generate a secure, readable random password using a CSPRNG.
      */
     public static function generateRandomPassword(): string
     {
         $letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ';
-        $randomChars = substr(str_shuffle($letters), 0, 5);
-        $randomDigits = rand(100, 999);
+        $maxIdx = strlen($letters) - 1;
+        $randomChars = '';
+        for ($i = 0; $i < 5; $i++) {
+            $randomChars .= $letters[random_int(0, $maxIdx)];
+        }
+        $randomDigits = random_int(100, 999);
         return 'RS@' . $randomChars . $randomDigits;
     }
 

@@ -89,16 +89,10 @@ Route::post('/api/demo/confirm-booking', [\App\Http\Controllers\User\DemoBooking
 Route::get('/api/cascading/grades', [CurriculumController::class, 'getGradesByCurriculum'])->name('api.cascading.grades');
 Route::get('/api/cascading/subjects', [SubjectController::class, 'getSubjectsByGrade'])->name('api.cascading.subjects');
 Route::get('/api/cascading/faculties', [FacultyController::class, 'getFacultiesBySubject'])->name('api.cascading.faculties');
-Route::get('/api/faculty/{id}/schedule', [FacultyController::class, 'getFacultyScheduleJson'])->name('api.faculty.schedule');
-Route::get('/api/application/{id}/student-schedule', [AdminApplicationController::class, 'getStudentScheduleJson'])->name('api.application.student.schedule');
-Route::get('/api/tuition/{id}/student-schedule', [AdminApplicationController::class, 'getTuitionStudentScheduleJson'])->name('api.tuition.student.schedule');
-Route::get('/api/student-by-enrollment', [StudentDetailController::class, 'getByEnrollmentNumber'])->name('api.student.by-enrollment');
+Route::middleware('throttle:30,1')->get('/api/student-by-enrollment', [StudentDetailController::class, 'getByEnrollmentNumber'])->name('api.student.by-enrollment');
 
 // Guest Routes (Accessible only when NOT logged in)
 Route::middleware('guest')->group(function () {
-    Route::get('/register', [AuthController::class, 'register'])->name('register');
-    Route::post('/register', [AuthController::class, 'registerStore'])->name('register.store');
-
     // Admin & Faculty Portal Login Routes
     Route::get('/login', [AuthController::class, 'login'])->name('login');
     Route::post('/login', [AuthController::class, 'loginStore'])->name('login.store');
@@ -122,11 +116,15 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     // Secure Google Meet Join Redirect (Role-Checked)
     Route::get('/meet/join/{id}', [GoogleMeetController::class, 'join'])->name('meet.join');
 
-    // Google OAuth Routes
-    Route::get('/google/connect', [GoogleOAuthController::class, 'redirectToGoogle'])->name('google.connect');
-    Route::get('/google/callback', [GoogleOAuthController::class, 'handleCallback'])->name('google.callback');
-    Route::post('/google/disconnect', [GoogleOAuthController::class, 'disconnect'])->name('google.disconnect');
-    Route::post('/google/credentials', [GoogleOAuthController::class, 'saveCredentials'])->name('google.credentials');
+    // Google OAuth Routes (Admin & Faculty for connect/callback; Admin-only for disconnect/credentials)
+    Route::middleware('usertype:admin,faculty')->group(function () {
+        Route::get('/google/connect', [GoogleOAuthController::class, 'redirectToGoogle'])->name('google.connect');
+        Route::get('/google/callback', [GoogleOAuthController::class, 'handleCallback'])->name('google.callback');
+    });
+    Route::middleware('usertype:admin')->group(function () {
+        Route::post('/google/disconnect', [GoogleOAuthController::class, 'disconnect'])->name('google.disconnect');
+        Route::post('/google/credentials', [GoogleOAuthController::class, 'saveCredentials'])->name('google.credentials');
+    });
 
     // Usertype Role-Protected Routes
     Route::middleware('usertype:admin')->group(function () {
@@ -280,6 +278,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::post('/admin/payments/student/{id}/send-whatsapp', [TuitionPaymentController::class, 'sendWhatsAppInvoice'])->name('admin.payments.send_whatsapp');
         Route::post('/admin/payments/student/{id}/send-first-reminder', [TuitionPaymentController::class, 'sendFirstReminderWhatsApp'])->name('admin.payments.send_first_reminder');
         Route::post('/admin/payments/student/{id}/send-second-reminder', [TuitionPaymentController::class, 'sendSecondReminderWhatsApp'])->name('admin.payments.send_second_reminder');
+        Route::post('/admin/payments/student/{id}/send-final-reminder', [TuitionPaymentController::class, 'sendFinalReminderWhatsApp'])->name('admin.payments.send_final_reminder');
         Route::post('/admin/payments/student/{id}/send-confirmation', [TuitionPaymentController::class, 'sendConfirmationWhatsApp'])->name('admin.payments.send_confirmation');
         Route::post('/admin/payments/invoice/{id}/mark-paid', [TuitionPaymentController::class, 'markInvoicePaid'])->name('admin.payments.mark_invoice_paid');
         Route::patch('/admin/payments/subject/{id}/update-rate', [TuitionPaymentController::class, 'updateSubjectRate'])->name('admin.payments.update_rate');
@@ -330,8 +329,13 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::get('/admin/settings/demo', [\App\Http\Controllers\Admin\DemoSettingsController::class, 'index'])->name('admin.settings.demo');
         Route::put('/admin/settings/demo', [\App\Http\Controllers\Admin\DemoSettingsController::class, 'update'])->name('admin.settings.demo.update');
 
+        // Admin Schedule APIs (formerly unauthenticated)
+        Route::get('/api/faculty/{id}/schedule', [FacultyController::class, 'getFacultyScheduleJson'])->name('api.faculty.schedule');
+        Route::get('/api/application/{id}/student-schedule', [AdminApplicationController::class, 'getStudentScheduleJson'])->name('api.application.student.schedule');
+        Route::get('/api/tuition/{id}/student-schedule', [AdminApplicationController::class, 'getTuitionStudentScheduleJson'])->name('api.tuition.student.schedule');
+
         // Class Session Reminder Manual Trigger (Admin)
-        Route::match(['get', 'post'], '/admin/classes/send-3hour-reminders', function (\Illuminate\Http\Request $request) {
+        Route::post('/admin/classes/send-3hour-reminders', function (\Illuminate\Http\Request $request) {
             $force = $request->boolean('force', false);
             \Illuminate\Support\Facades\Artisan::call('classes:send-3hour-reminders', array_filter([
                 '--force' => $force,
@@ -342,6 +346,26 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
             }
             return redirect()->back()->with('success', '3-Hour class reminder check executed: ' . trim($output));
         })->name('admin.classes.send_3hour_reminders');
+
+        // Admin Cache Clear & Cron Trigger
+        Route::post('/clear-cache', function () {
+            Artisan::call('cache:clear');
+            Artisan::call('config:clear');
+            Artisan::call('route:clear');
+            Artisan::call('view:clear');
+
+            return redirect()->back()->with('success', 'Cache Cleared!');
+        })->name('admin.clear_cache');
+
+        Route::post('/cron/classes/send-3hour-reminders', function (\Illuminate\Http\Request $request) {
+            \Illuminate\Support\Facades\Artisan::call('classes:send-3hour-reminders');
+            return response()->json([
+                'status' => 'completed',
+                'output' => \Illuminate\Support\Facades\Artisan::output(),
+            ]);
+        })->name('cron.classes_3hour_reminders');
+
+        Route::get('/admin/layout', [LayoutController::class, 'admin_index'])->name('admin.layout');
 
         // Review Management Routes
         Route::get('/admin/reviews', [ReviewController::class, 'index'])->name('admin.reviews.index');
@@ -361,15 +385,6 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
             Route::post('/payment/{id}/resend-reminder', [AdminNotificationController::class, 'resendPaymentReminder'])->name('payment.resend_reminder');
         });
     });
-
-    // Public / External Cron Endpoint for 3-Hour Reminders & Schedule Run
-    Route::match(['get', 'post'], '/cron/classes/send-3hour-reminders', function (\Illuminate\Http\Request $request) {
-        \Illuminate\Support\Facades\Artisan::call('classes:send-3hour-reminders');
-        return response()->json([
-            'status' => 'completed',
-            'output' => \Illuminate\Support\Facades\Artisan::output(),
-        ]);
-    })->name('cron.classes_3hour_reminders');
 
     // Faculty Role-Protected Routes
     Route::middleware('usertype:faculty')->prefix('faculty')->name('faculty.')->group(function () {
@@ -449,6 +464,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::put('/class-notes/{id}', [FacultyClassNoteController::class, 'update'])->name('class-notes.update');
         Route::delete('/class-notes/{id}', [FacultyClassNoteController::class, 'destroy'])->name('class-notes.destroy');
         Route::get('/class-notes/{id}/download', [FacultyClassNoteController::class, 'download'])->name('class-notes.download');
+        Route::get('/layout', [LayoutController::class, 'faculty_index'])->name('layout.preview');
     });
 
     Route::middleware('usertype:student')->prefix('student')->name('student.')->group(function () {
@@ -503,23 +519,11 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
 
         // Student Logout
         Route::post('/logout', [AuthController::class, 'studentLogout'])->name('logout');
+        Route::get('/layout', [LayoutController::class, 'student_index'])->name('layout');
     });
-
-    Route::get('/admin/layout', [LayoutController::class, 'admin_index'])->name('admin.layout');
-    Route::get('/faculty/layout', [LayoutController::class, 'faculty_index'])->name('faculty.layout.preview');
-    Route::get('/student/layout', [LayoutController::class, 'student_index'])->name('student.layout');
 });
 
 // Razorpay Payment Callback & Webhook
 Route::get('/payment/razorpay/callback', [TuitionPaymentController::class, 'razorpayCallback'])->name('payment.razorpay.callback');
 Route::post('/payment/razorpay/webhook', [TuitionPaymentController::class, 'razorpayWebhook'])->name('payment.razorpay.webhook');
-
-Route::get('/clear-cache', function () {
-    Artisan::call('cache:clear');
-    Artisan::call('config:clear');
-    Artisan::call('route:clear');
-    Artisan::call('view:clear');
-
-    return "Cache Cleared!";
-});
 

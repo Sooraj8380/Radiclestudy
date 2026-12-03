@@ -28,6 +28,7 @@ class DailyClassSession extends Model
         'is_rescheduled',
         'is_extra_hour',
         'extra_hour_assignment_id',
+        'billed_in_invoice_id',
         'rescheduled_from_session_id',
         'rescheduled_to_session_id',
         'reschedule_reason',
@@ -78,6 +79,11 @@ class DailyClassSession extends Model
     public function extraHourAssignment()
     {
         return $this->belongsTo(ExtraHourAssignment::class, 'extra_hour_assignment_id');
+    }
+
+    public function billedInvoice()
+    {
+        return $this->belongsTo(TuitionInvoice::class, 'billed_in_invoice_id');
     }
 
     public function updater()

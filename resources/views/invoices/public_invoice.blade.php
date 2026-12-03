@@ -1047,12 +1047,12 @@
                     <span class="info-label">Due Date</span>
                     <span class="info-colon">:</span>
                     <span class="info-value" style="color: {{ $isPaid ? 'inherit' : '#b42318' }};">
-                        {{ $dueDateFormatted }} (Month-End)
+                        {{ $dueDateFormatted }}
                     </span>
 
                     <span class="info-label">Payment Terms</span>
                     <span class="info-colon">:</span>
-                    <span class="info-value">Prorated from Enrolled Date</span>
+                    <span class="info-value">{{ $paymentTermsLabel ?? 'Monthly Advance (Due 1st of Month)' }}</span>
 
                     @if($isPaid && $invoice->paid_at)
                     <span class="info-label">Paid Date</span>
@@ -1065,12 +1065,12 @@
             </div>
         </div>
 
-        <!-- Table of Subjects, Hours & Rates -->
+        <!-- Table of Regular Class Fees & Separate Previous-Month Extra Hours -->
         <div class="invoice-body">
             <div class="section-heading">
-                <span>Tuition Subjects & Hours Breakdown</span>
+                <span>{{ $billingMonth }} Regular Class Fees</span>
                 <span style="font-size: 13px; font-weight: normal; color: var(--text-muted);">
-                    {{ count($items) }} subject(s) enrolled
+                    {{ count($regularItems ?? $items) }} regular course(s)
                 </span>
             </div>
 
@@ -1087,7 +1087,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($items as $index => $item)
+                        @forelse(($regularItems ?? $items) as $index => $item)
                             <tr>
                                 <td>{{ $index + 1 }}</td>
                                 <td>
@@ -1095,6 +1095,7 @@
                                         {{ $item->course_name }}
                                     </div>
                                     <div class="class-dates-window">
+                                        {{ $item->description ?? ($billingMonth . ' Regular Class Fees') }} &bull;
                                         Joined: {{ $item->joined_date ? $item->joined_date->format('d M Y') : 'Start of term' }}
                                     </div>
                                 </td>
@@ -1120,19 +1121,85 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 30px;">
-                                    No itemized line items found for this invoice.
+                                <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">
+                                    No regular class fees billed for {{ $billingMonth }}.
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
+
+            @if(!empty($extraHourItems) && $extraHourItems->isNotEmpty())
+                <div class="section-heading" style="margin-top: 28px; border-top: 1px dashed var(--border-color); padding-top: 20px;">
+                    <span>Previous Month Extra Hours (Billed Separately)</span>
+                    <span style="font-size: 13px; font-weight: normal; color: #b45309;">
+                        {{ $extraHourItems->count() }} extra-hour item(s)
+                    </span>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="invoice-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 5%;">#</th>
+                                <th style="width: 35%;">Extra Hours Description</th>
+                                <th class="text-center" style="width: 15%;">Month</th>
+                                <th class="text-center" style="width: 15%;">Sessions & Hours</th>
+                                <th class="text-center" style="width: 15%;">Hourly Rate</th>
+                                <th style="width: 15%;">Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($extraHourItems as $exIndex => $exItem)
+                                <tr>
+                                    <td>{{ $exIndex + 1 }}</td>
+                                    <td>
+                                        <div class="course-title">
+                                            {{ $exItem->reference_month ?? 'Previous Month' }} Extra Hours &mdash; {{ $exItem->course_name }}
+                                        </div>
+                                        <div class="class-dates-window">
+                                            Additional classes attended beyond regular scheduled hours
+                                        </div>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="course-type-pill" style="background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;">
+                                            {{ $exItem->reference_month ?? 'Previous Month' }}
+                                        </span>
+                                    </td>
+                                    <td class="text-center">
+                                        <strong>{{ $exItem->billed_classes }}</strong> <span style="color: var(--text-muted); font-size: 12px;">sessions</span><br>
+                                        <span style="color: #b45309; font-weight: 600; font-size: 12.5px;">({{ number_format($exItem->billed_hours, 1) }} hrs)</span>
+                                    </td>
+                                    <td class="text-center">
+                                        ₹{{ number_format($exItem->hourly_rate, 2) }} <span style="color: var(--text-muted); font-size: 11px;">/hr</span>
+                                    </td>
+                                    <td>
+                                        <strong style="color: var(--title-dark); font-size: 14.5px;">
+                                            ₹{{ number_format($exItem->subtotal, 2) }}
+                                        </strong>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
         </div>
 
         <!-- Calculations & Totals Box -->
         <div class="invoice-summary-container">
             <div class="summary-box">
+                <div class="summary-line">
+                    <span>{{ $billingMonth }} Regular Fees ({{ number_format($regularHours ?? $invoice->total_hours, 1) }} hrs):</span>
+                    <span class="summary-value">₹{{ number_format($regularTotal ?? $invoice->total_amount, 2) }}</span>
+                </div>
+                @if(($extraTotal ?? 0) > 0 || ($extraHours ?? 0) > 0)
+                <div class="summary-line">
+                    <span>Previous Month Extra Hours ({{ number_format($extraHours, 1) }} hrs):</span>
+                    <span class="summary-value" style="color: #b45309; font-weight: 600;">+ ₹{{ number_format($extraTotal, 2) }}</span>
+                </div>
+                @endif
                 <div class="summary-line">
                     <span>Total Billable Hours:</span>
                     <span class="summary-value"><strong>{{ number_format($invoice->total_hours, 1) }} hrs</strong></span>

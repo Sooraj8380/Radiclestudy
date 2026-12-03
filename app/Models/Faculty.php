@@ -129,13 +129,17 @@ class Faculty extends Model
     }
 
     /**
-     * Retrieve all occupied schedules (Batch + 1-on-1 Tuition + Demo Classes) for this faculty.
-     * Returns an array keyed by Day and TimeSlot, plus a flat list of occupied slots.
+     * Retrieve all occupied schedules (Batch + 1-on-1 Tuition + optionally upcoming Demo Classes) for this faculty.
+     * Always returns upcoming one-time demos separately in 'demo_list', 'demo_map', and 'demo_overlap_map'.
      */
-    public function getAllOccupiedSchedules(?int $excludeBatchId = null, ?int $excludeTuitionSubjectId = null, ?int $excludeDemoClassId = null): array
-    {
-        $occupied = [];
-        $slotsMap = []; // [ "Monday_14:00 - 15:00" => [ ...details ] ]
+    public function getAllOccupiedSchedules(
+        ?int $excludeBatchId = null,
+        ?int $excludeTuitionSubjectId = null,
+        ?int $excludeDemoClassId = null,
+        bool $includeDemos = true
+    ): array {
+        $recurringList = [];
+        $recurringMap = []; // [ "Monday_14:00 - 15:00" => [ ...details ] ]
 
         // 1. Batch Schedules
         $batchesQuery = Batch::with(['batchSchedules', 'tuitionSubjects.studentDetail', 'googleMeetLink'])
@@ -185,8 +189,8 @@ class Faculty extends Model
                         'status'          => $b->status,
                         'batch_id'        => $b->id,
                     ];
-                    $occupied[] = $item;
-                    $slotsMap[$key] = $item;
+                    $recurringList[] = $item;
+                    $recurringMap[$key] = $item;
                 }
             } elseif (is_array($b->schedules)) {
                 foreach ($b->schedules as $bs) {
@@ -217,8 +221,8 @@ class Faculty extends Model
                             'status'          => $b->status,
                             'batch_id'        => $b->id,
                         ];
-                        $occupied[] = $item;
-                        $slotsMap[$key] = $item;
+                        $recurringList[] = $item;
+                        $recurringMap[$key] = $item;
                     }
                 }
             }
@@ -280,8 +284,8 @@ class Faculty extends Model
                         'status'             => $t->status,
                         'tuition_subject_id' => $t->id,
                     ];
-                    $occupied[] = $item;
-                    $slotsMap[$key] = $item;
+                    $recurringList[] = $item;
+                    $recurringMap[$key] = $item;
                 }
             } elseif (is_array($t->schedules)) {
                 foreach ($t->schedules as $ts) {
@@ -313,23 +317,27 @@ class Faculty extends Model
                             'status'             => $t->status,
                             'tuition_subject_id' => $t->id,
                         ];
-                        $occupied[] = $item;
-                        $slotsMap[$key] = $item;
+                        $recurringList[] = $item;
+                        $recurringMap[$key] = $item;
                     }
                 }
             }
         }
 
-        // 3. Scheduled Demo Classes
+        // 3. Upcoming Scheduled Demo Classes (only future / active today, and enquiry not completed)
+        $facultyTz = \App\Services\TimezoneService::normalizeTimezone($this->timezone, $this->country);
         $demosQuery = EnquiryDemoClass::with('enquiry')
-            ->where('faculty_id', $this->id)
-            ->where('status', 'scheduled');
+            ->upcoming()
+            ->where('faculty_id', $this->id);
 
         if (!empty($excludeDemoClassId)) {
             $demosQuery->where('id', '!=', $excludeDemoClassId);
         }
 
-        $demos = $demosQuery->get();
+        $demos = $demosQuery->get()->filter(fn($demo) => $demo->isActiveUpcoming($facultyTz));
+
+        $demoList = [];
+        $demoMap = [];
 
         foreach ($demos as $demo) {
             $day = $demo->demo_date ? \Carbon\Carbon::parse($demo->demo_date)->format('l') : null;
@@ -339,6 +347,7 @@ class Faculty extends Model
                 $key = "{$day}_{$slot}";
                 $studentName = $demo->enquiry?->student_name ?: ($demo->enquiry?->parent_name ?: 'Demo Student');
                 $demoDateStr = $demo->demo_date ? \Carbon\Carbon::parse($demo->demo_date)->format('d M Y') : '';
+                $demoDateIso = $demo->demo_date ? \Carbon\Carbon::parse($demo->demo_date)->format('Y-m-d') : '';
                 $item = [
                     'type'              => 'demo_class',
                     'day'               => $day,
@@ -351,66 +360,108 @@ class Faculty extends Model
                     'enquiry_code'      => $demo->enquiry?->enquiry_code,
                     'demo_class_id'     => $demo->id,
                     'demo_date'         => $demoDateStr,
+                    'demo_date_iso'     => $demoDateIso,
                     'subject'           => $demo->subject,
                     'curriculum'        => $demo->curriculum ?: ($demo->enquiry?->curriculum ?? '-'),
                     'grade'             => $demo->grade ?: ($demo->enquiry?->grade ?? '-'),
                     'meet_link'         => $demo->meet_link,
                     'status'            => $demo->status,
                 ];
-                $occupied[] = $item;
-                $slotsMap[$key] = $item;
+                $demoList[] = $item;
+                $demoMap[$key] = $item;
             }
         }
 
-        // 4. Compute Overlap Map for all common hours and scheduled slots
-        $overlapMap = [];
+        // 4. Compute Overlap Maps for all common hours and scheduled slots
         $candidateSlots = array_unique(array_merge(
             Batch::getCommonHours(),
-            collect($occupied)->pluck('time_slot')->filter()->toArray()
+            collect($recurringList)->pluck('time_slot')->filter()->toArray(),
+            collect($demoList)->pluck('time_slot')->filter()->toArray()
         ));
         $days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+        $recurringOverlapMap = $this->buildOverlapMap($recurringList, $recurringMap, $candidateSlots, $days, true);
+        $demoOverlapMap = $this->buildOverlapMap($demoList, $demoMap, $candidateSlots, $days, false);
+
+        if ($includeDemos) {
+            $occupied = array_merge($recurringList, $demoList);
+            $slotsMap = $recurringMap + $demoMap;
+            $overlapMap = $recurringOverlapMap + $demoOverlapMap;
+        } else {
+            $occupied = $recurringList;
+            $slotsMap = $recurringMap;
+            $overlapMap = $recurringOverlapMap;
+        }
+
+        return [
+            'list'             => $occupied,
+            'map'              => $slotsMap,
+            'overlap_map'      => $overlapMap,
+            'demo_list'        => $demoList,
+            'demo_map'         => $demoMap,
+            'demo_overlap_map' => $demoOverlapMap,
+        ];
+    }
+
+    /**
+     * Build a map of overlapping candidate grid slots for a given list of occupied items.
+     */
+    protected function buildOverlapMap(
+        array $items,
+        array $directMap,
+        array $candidateSlots,
+        array $days,
+        bool $skipDirect = true
+    ): array {
+        $map = [];
         foreach ($days as $d) {
-            $occupiedOnDay = array_values(array_filter($occupied, fn($item) => ucfirst(strtolower(trim($item['day']))) === $d));
-            if (empty($occupiedOnDay)) {
+            $onDay = array_values(array_filter($items, fn($item) => ucfirst(strtolower(trim($item['day']))) === $d));
+            if (empty($onDay)) {
                 continue;
             }
 
             foreach ($candidateSlots as $slot) {
                 $key = "{$d}_{$slot}";
-                // Skip if directly occupied
-                if (isset($slotsMap[$key])) {
+                if ($skipDirect && isset($directMap[$key])) {
                     continue;
                 }
 
-                // Check for overlap against all occupied items on this day
-                foreach ($occupiedOnDay as $occItem) {
+                $matches = [];
+                foreach ($onDay as $occItem) {
                     if (Batch::slotsOverlap($slot, $occItem['time_slot'])) {
-                        $overlapMap[$key] = [
-                            'conflicting_with' => $occItem,
-                            'message'          => "Overlaps with " . ($occItem['title'] ?? 'occupied class') . " (" . $occItem['time_slot'] . ")",
-                        ];
-                        break; // Found overlap for this slot
+                        $matches[] = $occItem;
                     }
+                }
+
+                if (!empty($matches)) {
+                    $first = $matches[0];
+                    $dateSuffix = !empty($first['demo_date']) ? " on {$first['demo_date']}" : '';
+                    $map[$key] = [
+                        'conflicting_with' => $first,
+                        'demos'            => $matches,
+                        'message'          => "Overlaps with " . ($first['title'] ?? 'occupied class') . "{$dateSuffix} (" . $first['time_slot'] . ")",
+                    ];
                 }
             }
         }
-
-        return [
-            'list'        => $occupied,
-            'map'         => $slotsMap,
-            'overlap_map' => $overlapMap,
-        ];
+        return $map;
     }
 
     /**
      * Check if a proposed day and time slot conflicts (overlaps) with any active schedule of this faculty.
+     * Defaults to recurring schedules only ($includeDemos = false) so one-time demos do not block permanent weekly classes.
      * Returns the conflicting schedule item array, or null if free.
      */
-    public function hasScheduleConflict(string $day, string $timeSlot, ?int $excludeBatchId = null, ?int $excludeTuitionSubjectId = null, ?int $excludeDemoClassId = null): ?array
-    {
+    public function hasScheduleConflict(
+        string $day,
+        string $timeSlot,
+        ?int $excludeBatchId = null,
+        ?int $excludeTuitionSubjectId = null,
+        ?int $excludeDemoClassId = null,
+        bool $includeDemos = false
+    ): ?array {
         $normalizedDay = ucfirst(strtolower(trim($day)));
-        $schedules = $this->getAllOccupiedSchedules($excludeBatchId, $excludeTuitionSubjectId, $excludeDemoClassId);
+        $schedules = $this->getAllOccupiedSchedules($excludeBatchId, $excludeTuitionSubjectId, $excludeDemoClassId, $includeDemos);
 
         foreach ($schedules['list'] as $item) {
             // Check day match

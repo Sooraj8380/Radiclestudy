@@ -488,6 +488,11 @@
     color: #15803d !important;
     font-weight: 600;
 }
+.slot-demo-notice {
+    background-color: #f0fdf4 !important;
+    border: 1.5px dashed #f59e0b !important;
+    box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.15);
+}
 .slot-selected {
     background-color: #0d6efd !important;
     border: 1px solid #0b5ed7 !important;
@@ -709,8 +714,21 @@ document.addEventListener('DOMContentLoaded', function () {
         selectedSlots: @json(old('schedules', $existingSchedules)),
         occupiedMap: {},
         overlapMap: {},
+        demoOverlapMap: {},
         availableSlots: []
     };
+
+    function confirmOneTimeDemoNotice(day, slot) {
+        const isAlreadySelected = batchScheduleState.selectedSlots.some(s => s.day === day && s.time_slot === slot);
+        if (isAlreadySelected) return true;
+        const demoOv = (batchScheduleState.demoOverlapMap || {})[`${day}_${slot}`];
+        if (!demoOv) return true;
+        const demoSummary = (demoOv.demos || [demoOv.conflicting_with]).filter(Boolean).map(d => {
+            const dt = d.demo_date ? ` on ${d.demo_date}` : '';
+            return `• ${d.title || 'Demo'}${dt} (${d.time_slot || ''})`;
+        }).join('\n');
+        return confirm(`ℹ️ One-Time Demo Class Notice:\n\nThis tutor has an upcoming 30-min demo class on ${day}:\n${demoSummary}\n\nBecause a demo is only for that specific date, you can still assign this permanent weekly batch slot (and handle or reschedule only that single date if needed).\n\nDo you want to select this permanent weekly slot?`);
+    }
 
     function parseSlotMinutes(slot) {
         if (!slot) return null;
@@ -745,6 +763,7 @@ document.addEventListener('DOMContentLoaded', function () {
             batchScheduleState.facultyId = '';
             batchScheduleState.occupiedMap = {};
             batchScheduleState.overlapMap = {};
+            batchScheduleState.demoOverlapMap = {};
             batchScheduleState.availableSlots = [];
             batchScheduleState.selectedSlots = [];
 
@@ -780,6 +799,7 @@ document.addEventListener('DOMContentLoaded', function () {
         function applyData(data) {
             batchScheduleState.occupiedMap = data.occupied_map || {};
             batchScheduleState.overlapMap = data.overlap_map || {};
+            batchScheduleState.demoOverlapMap = data.demo_overlap_map || {};
             batchScheduleState.availableSlots = Array.isArray(data.available_slots) ? data.available_slots : [];
 
             if (staffBadge) {
@@ -866,7 +886,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 box.innerHTML = `<span class="slot-text text-danger fw-bold"><i class="ti ti-alert-triangle me-0.5"></i> Overlap</span><span class="fs-9 d-block text-truncate text-danger-emphasis" style="max-width: 85px;">Conflict</span>`;
             } else {
                 const isAvail = batchScheduleState.availableSlots.length === 0 || batchScheduleState.availableSlots.includes(key);
-                if (isAvail) {
+                const demoOverlap = (batchScheduleState.demoOverlapMap || {})[key];
+                if (isAvail && demoOverlap) {
+                    const demoRef = demoOverlap.conflicting_with || {};
+                    const demoDateTag = demoRef.demo_date ? ` (${demoRef.demo_date})` : '';
+                    box.classList.add('slot-faculty-available', 'slot-demo-notice');
+                    box.title = `Available for weekly batch • 1-Time ${demoRef.title || 'Demo'}${demoDateTag} (${demoRef.time_slot || ''})`;
+                    box.innerHTML = `<span class="slot-text text-success fw-bold"><i class="ti ti-check me-0.5"></i> Available</span><span class="fs-9 d-block text-truncate text-warning-emphasis fw-semibold" style="max-width: 85px;">1-Time ${demoRef.title || 'Demo'}${demoDateTag}</span>`;
+                } else if (isAvail) {
                     box.classList.add('slot-faculty-available');
                     box.title = `Tutor Available: Click to schedule ${day} (${slot})`;
                     box.innerHTML = `<span class="slot-text text-success fw-bold"><i class="ti ti-check me-0.5"></i> Available</span>`;
@@ -992,6 +1019,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
+            if (!confirmOneTimeDemoNotice(day, slot)) {
+                return;
+            }
+
             toggleSlot(day, slot);
         });
     }
@@ -1033,6 +1064,10 @@ document.addEventListener('DOMContentLoaded', function () {
             const conflict = batchScheduleState.selectedSlots.find(s => s.day === day && checkSlotsOverlap(s.time_slot, slot));
             if (conflict) {
                 alert(`⚠️ Cannot add slot: ${day} (${slot}) overlaps with already selected slot ${day} (${conflict.time_slot}). Two batch sessions cannot overlap on the same day.`);
+                return;
+            }
+
+            if (!confirmOneTimeDemoNotice(day, slot)) {
                 return;
             }
 

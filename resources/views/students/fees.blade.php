@@ -269,6 +269,41 @@
                         @endforelse
                     </tbody>
                     <tfoot class="table-light border-top">
+                        @if(!empty($billingData['previous_extra_hours']))
+                            <tr class="bg-warning-subtle">
+                                <td colspan="7" class="ps-4 py-2 fw-bold text-dark fs-13">
+                                    <i class="ti ti-clock-plus text-warning me-1"></i> Previous Month Extra Hours (Billed Separately)
+                                </td>
+                            </tr>
+                            @foreach($billingData['previous_extra_hours'] as $ex)
+                                <tr class="table-warning">
+                                    <td class="ps-4">
+                                        <div class="fw-bold text-dark">{{ $ex['reference_month'] }} Extra Hours</div>
+                                        <small class="text-muted">{{ $ex['subject_name'] }}</small>
+                                    </td>
+                                    <td colspan="2">
+                                        <span class="badge bg-warning text-dark">{{ $ex['reference_month'] }}</span>
+                                        <small class="text-muted ms-1">Additional classes from previous month</small>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge bg-warning-subtle text-dark border border-warning fs-12 fw-bold px-2.5 py-1">
+                                            {{ $ex['billed_classes'] }} session(s)
+                                        </span>
+                                    </td>
+                                    <td class="text-center">
+                                        <strong class="text-dark fs-14">{{ number_format($ex['billed_hours'], 1) }}</strong>
+                                        <small class="text-muted fs-11">hrs</small>
+                                    </td>
+                                    <td>
+                                        <span class="fw-bold text-dark">₹{{ number_format($ex['hourly_rate'], 2) }}</span>
+                                        <small class="text-muted fs-11">/ hr</small>
+                                    </td>
+                                    <td class="text-end pe-4">
+                                        <span class="fs-15 fw-bold text-dark">₹{{ number_format($ex['amount'], 2) }}</span>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        @endif
                         <tr class="fw-bold">
                             <td colspan="3" class="ps-4 fs-14 text-dark">
                                 Total Consolidated Monthly Calculation ({{ $selectedMonth }}):
@@ -311,7 +346,7 @@
 
             <div class="d-flex align-items-center gap-2">
                 <span class="text-muted fs-12">
-                    <i class="ti ti-info-circle me-1"></i>Hourly fee calculated from joined date to month last date ({{ $billingData['due_date_formatted'] }}).
+                    <i class="ti ti-info-circle me-1"></i>Regular class fees prorated from joined date; previous month's extra hours billed separately. Due: {{ $billingData['due_date_formatted'] }}.
                 </span>
             </div>
         </div>

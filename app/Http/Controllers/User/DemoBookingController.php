@@ -222,7 +222,7 @@ class DemoBookingController extends Controller
         $facultyDemosCache = [];
 
         foreach ($faculties as $f) {
-            $facultyOccupiedCache[$f->id] = $f->getAllOccupiedSchedules();
+            $facultyOccupiedCache[$f->id] = $f->getAllOccupiedSchedules(null, null, null, false);
             $facultyDemosCache[$f->id] = EnquiryDemoClass::where('faculty_id', $f->id)
                 ->where('demo_date', $formattedDate)
                 ->where('status', 'scheduled')
@@ -393,8 +393,8 @@ class DemoBookingController extends Controller
                 }
             }
 
-            // Check 1: batches & tuitions
-            $occupied = $faculty->getAllOccupiedSchedules();
+            // Check 1: recurring batches & tuitions (date-specific demos are checked below)
+            $occupied = $faculty->getAllOccupiedSchedules(null, null, null, false);
             $overlap = false;
             foreach ($occupied['list'] as $occ) {
                 if (strcasecmp(trim($occ['day'] ?? ''), $dayOfWeek) === 0) {

@@ -112,6 +112,19 @@ class EnquiryDemoClass extends Model
     }
 
     /**
+     * Scope query to scheduled demo classes that are not yet past (with 1-day buffer for timezone safety)
+     * and whose enquiry is not completed.
+     */
+    public function scopeUpcoming($query)
+    {
+        return $query->where('status', 'scheduled')
+            ->whereDate('demo_date', '>=', Carbon::today()->subDay()->toDateString())
+            ->whereHas('enquiry', function ($q) {
+                $q->where('status', '!=', 'completed');
+            });
+    }
+
+    /**
      * Check if demo class is upcoming or today.
      */
     public function isUpcoming(): bool
@@ -121,5 +134,49 @@ class EnquiryDemoClass extends Model
         }
 
         return Carbon::parse($this->demo_date)->isToday() || Carbon::parse($this->demo_date)->isFuture();
+    }
+
+    /**
+     * Check if this scheduled demo is still upcoming (date/end time has not passed and enquiry is not completed).
+     */
+    public function isActiveUpcoming(?string $timezone = null): bool
+    {
+        if ($this->status !== 'scheduled' || !$this->demo_date) {
+            return false;
+        }
+
+        if ($this->relationLoaded('enquiry') && $this->enquiry?->status === 'completed') {
+            return false;
+        }
+
+        $tz = $timezone ?: config('app.timezone', 'UTC');
+        $now = Carbon::now($tz);
+        $demoDateStr = Carbon::parse($this->demo_date)->format('Y-m-d');
+
+        if ($demoDateStr > $now->format('Y-m-d')) {
+            return true;
+        }
+
+        if ($demoDateStr < $now->format('Y-m-d')) {
+            return false;
+        }
+
+        // Demo is today: check end_time (or fall back to time_slot end)
+        $endTimeStr = $this->end_time;
+        if (empty($endTimeStr) && !empty($this->time_slot) && str_contains($this->time_slot, '-')) {
+            $parts = explode('-', $this->time_slot);
+            $endTimeStr = trim($parts[1] ?? '');
+        }
+
+        if (!empty($endTimeStr)) {
+            try {
+                $endDt = Carbon::parse("{$demoDateStr} {$endTimeStr}", $tz);
+                return $endDt->gt($now);
+            } catch (\Throwable $e) {
+                return true;
+            }
+        }
+
+        return true;
     }
 }

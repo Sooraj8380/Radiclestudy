@@ -33,13 +33,22 @@ class Enquiry extends Model
     ];
 
     /**
-     * Boot the model to automatically generate token upon creation.
+     * Boot the model to automatically generate token upon creation
+     * and complete scheduled demo classes when the enquiry is completed.
      */
     protected static function booted()
     {
         static::creating(function ($enquiry) {
             if (empty($enquiry->token)) {
                 $enquiry->token = self::generateUniqueToken();
+            }
+        });
+
+        static::updated(function (Enquiry $enquiry) {
+            if ($enquiry->wasChanged('status') && $enquiry->status === 'completed') {
+                EnquiryDemoClass::where('enquiry_id', $enquiry->id)
+                    ->where('status', 'scheduled')
+                    ->update(['status' => 'completed']);
             }
         });
     }

@@ -1042,15 +1042,51 @@ class Msg91WhatsAppService
     }
 
     /**
+     * Resolve the public invoice link respecting configured link_base_url.
+     */
+    protected function resolveInvoicePublicLink(TuitionInvoice $invoice): string
+    {
+        $baseUrl = config('services.msg91.link_base_url');
+        $token = $invoice->secure_token ?: ($invoice->public_url ? basename($invoice->public_url) : $invoice->invoice_number);
+        if (!empty($baseUrl) && !str_contains($baseUrl, 'localhost') && !str_contains($baseUrl, '127.0.0.1')) {
+            return rtrim($baseUrl, '/') . '/invoice/' . $token;
+        }
+
+        return $invoice->public_url;
+    }
+
+    /**
+     * Build transparent tuition description including previous month extra hours if present.
+     */
+    protected function buildInvoiceDescription(TuitionInvoice $invoice): string
+    {
+        $invoice->loadMissing('items');
+        $regularCourses = $invoice->items->where('item_type', '!=', 'extra_hour')
+            ->pluck('course_name')->filter()->unique()->values()->all();
+        $extraMonths = $invoice->items->where('item_type', 'extra_hour')
+            ->pluck('reference_month')->filter()->unique()->values()->all();
+
+        $desc = !empty($regularCourses)
+            ? ($invoice->billing_month . ' Tuition (' . implode(', ', $regularCourses) . ')')
+            : ($invoice->billing_month . ' Tuition');
+
+        if (!empty($extraMonths)) {
+            $desc .= ' + ' . implode(', ', $extraMonths) . ' Extra Hours';
+        }
+
+        return $desc;
+    }
+
+    /**
      * Send 'monthly_payment_reminder_first_reminder' template via MSG91 WhatsApp.
-     * Sent on 6th of the month.
+     * Sent on 5th of the month.
      *
      * Template variables:
      * body_1: Student Name
      * body_2: Amount Due (e.g. ₹12,000.00)
-     * body_3: Due Date (e.g. 10 Oct 2026)
-     * body_4: Tuition Description (e.g. October 2026 Tuition)
-     * body_5: Razorpay Payment Link / Masked Invoice Link
+     * body_3: Due Date (e.g. 01 Feb 2027)
+     * body_4: Tuition Description (e.g. February 2027 Tuition + January 2027 Extra Hours)
+     * body_5: Masked Invoice Link
      */
     public function sendMonthlyFirstReminder(StudentDetail $student, TuitionInvoice $invoice): array
     {
@@ -1068,22 +1104,12 @@ class Msg91WhatsAppService
 
         $dueAmount = $invoice->balance_amount > 0 ? $invoice->balance_amount : $invoice->total_amount;
         $amountFormatted = '₹' . number_format($dueAmount, 2);
+        $dueDate = $invoice->due_date
+            ? Carbon::parse($invoice->due_date)->format('d M Y')
+            : Carbon::createFromFormat('F Y', $invoice->billing_month)->startOfMonth()->format('d M Y');
 
-        $dueDate = $invoice->due_date ? Carbon::parse($invoice->due_date)->format('d M Y') : date('t M Y', strtotime($invoice->billing_month));
-
-        // Course summary
-        $courses = $invoice->items->pluck('course_name')->filter()->unique()->values()->all();
-        $tuitionDesc = !empty($courses)
-            ? ($invoice->billing_month . ' Tuition (' . implode(', ', $courses) . ')')
-            : ($invoice->billing_month . ' Tuition');
-
-        $baseUrl = config('services.msg91.link_base_url');
-        $token = $invoice->secure_token ?: ($invoice->public_url ? basename($invoice->public_url) : $invoice->invoice_number);
-        if (!empty($baseUrl) && !str_contains($baseUrl, 'localhost') && !str_contains($baseUrl, '127.0.0.1')) {
-            $invoiceLink = rtrim($baseUrl, '/') . '/invoice/' . $token;
-        } else {
-            $invoiceLink = $invoice->public_url;
-        }
+        $tuitionDesc = $this->buildInvoiceDescription($invoice);
+        $invoiceLink = $this->resolveInvoicePublicLink($invoice);
 
         return $this->sendTemplateMessage('monthly_payment_reminder_first_reminder', $phone, [
             $student->student_name ?: 'Student',
@@ -1101,37 +1127,54 @@ class Msg91WhatsAppService
      * Template variables:
      * body_1: Student Name
      * body_2: Pending Amount (e.g. ₹12,000.00)
-     * body_3: Due Date (e.g. 10 Oct 2026)
-     * body_4: Razorpay Payment Link / Invoice Link
+     * body_3: Due Date (e.g. 01 Feb 2027)
+     * body_4: Masked Invoice Link
      */
     public function sendMonthlySecondReminder(StudentDetail $student, TuitionInvoice $invoice): array
     {
+        return $this->sendSubsequentMonthlyReminder($student, $invoice, 'monthly_payment_reminder_second_reminder', '2nd');
+    }
+
+    /**
+     * Send final monthly payment reminder via MSG91 WhatsApp.
+     * Sent on 12th of the month.
+     */
+    public function sendMonthlyFinalReminder(StudentDetail $student, TuitionInvoice $invoice): array
+    {
+        $templateName = (string) config('services.msg91.final_reminder_template', 'monthly_payment_reminder_second_reminder');
+        return $this->sendSubsequentMonthlyReminder($student, $invoice, $templateName ?: 'monthly_payment_reminder_second_reminder', 'final');
+    }
+
+    /**
+     * Shared dispatcher for 2nd & final monthly payment reminder templates.
+     */
+    protected function sendSubsequentMonthlyReminder(
+        StudentDetail $student,
+        TuitionInvoice $invoice,
+        string $templateName,
+        string $label
+    ): array {
         $phone = $this->formatPhoneNumber($student->phone_number, $student->country ?? null);
 
         if (empty($phone)) {
-            Log::warning("MSG91 WhatsApp: Cannot send 2nd payment reminder, student phone missing [Student ID: {$student->id}].");
+            Log::warning("MSG91 WhatsApp: Cannot send {$label} payment reminder, student phone missing [Student ID: {$student->id}].");
             return ['success' => false, 'error' => 'Student phone number is missing'];
         }
 
         if (empty($invoice->payment_url)) {
-            Log::warning("MSG91 WhatsApp: Cannot send 2nd payment reminder, Razorpay payment URL is empty [Invoice ID: {$invoice->id}].");
+            Log::warning("MSG91 WhatsApp: Cannot send {$label} payment reminder, Razorpay payment URL is empty [Invoice ID: {$invoice->id}].");
             return ['success' => false, 'error' => 'Razorpay payment URL is not generated yet'];
         }
 
         $dueAmount = $invoice->balance_amount > 0 ? $invoice->balance_amount : $invoice->total_amount;
         $amountFormatted = '₹' . number_format($dueAmount, 2);
+        $dueDate = $invoice->due_date
+            ? Carbon::parse($invoice->due_date)->format('d M Y')
+            : Carbon::createFromFormat('F Y', $invoice->billing_month)->startOfMonth()->format('d M Y');
 
-        $dueDate = $invoice->due_date ? Carbon::parse($invoice->due_date)->format('d M Y') : date('t M Y', strtotime($invoice->billing_month));
+        $invoiceLink = $this->resolveInvoicePublicLink($invoice);
 
-        $baseUrl = config('services.msg91.link_base_url');
-        $token = $invoice->secure_token ?: ($invoice->public_url ? basename($invoice->public_url) : $invoice->invoice_number);
-        if (!empty($baseUrl) && !str_contains($baseUrl, 'localhost') && !str_contains($baseUrl, '127.0.0.1')) {
-            $invoiceLink = rtrim($baseUrl, '/') . '/invoice/' . $token;
-        } else {
-            $invoiceLink = $invoice->public_url;
-        }
-
-        return $this->sendTemplateMessage('monthly_payment_reminder_second_reminder', $phone, [
+        return $this->sendTemplateMessage($templateName, $phone, [
             $student->student_name ?: 'Student',
             $amountFormatted,
             $dueDate,

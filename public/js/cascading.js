@@ -310,6 +310,9 @@ window.RadicleCascading = (function () {
                 placeholder.textContent = config.defaultPlaceholder || 'Select Subjects';
                 placeholder.classList.remove('has-value');
             }
+            if (typeof config.onSelectionChanged === 'function') {
+                config.onSelectionChanged([]);
+            }
 
             if (!currValue) {
                 gradeSelect.innerHTML = '<option value="">Select Curriculum first</option>';
@@ -432,8 +435,185 @@ window.RadicleCascading = (function () {
         }
     }
 
+    /**
+     * Render and synchronize per-subject monthly hours select boxes
+     * whenever the selected subjects change.
+     */
+    function initSubjectHoursSync(config) {
+        const sectionEl = typeof config.sectionSelector === 'string'
+            ? document.querySelector(config.sectionSelector)
+            : config.sectionSelector;
+        const gridEl = typeof config.gridSelector === 'string'
+            ? document.querySelector(config.gridSelector)
+            : config.gridSelector;
+        const totalEl = config.totalBadgeSelector
+            ? (typeof config.totalBadgeSelector === 'string'
+                ? document.querySelector(config.totalBadgeSelector)
+                : config.totalBadgeSelector)
+            : null;
+
+        if (!sectionEl || !gridEl) {
+            return function () {};
+        }
+
+        const hourOptions = Array.isArray(config.hourOptions) && config.hourOptions.length > 0
+            ? config.hourOptions
+            : [8, 10, 12, 14, 16, 18, 20];
+        const variant = config.variant === 'user' ? 'user' : 'admin';
+
+        // Preserve selections across subject add/remove operations
+        const selectedHoursMap = {};
+        if (config.initialHours && typeof config.initialHours === 'object') {
+            Object.keys(config.initialHours).forEach(function (k) {
+                const norm = String(k).trim().toLowerCase();
+                const val = config.initialHours[k];
+                if (norm && val !== null && val !== undefined && val !== '') {
+                    selectedHoursMap[norm] = String(val);
+                }
+            });
+        }
+
+        function updateTotal() {
+            if (!totalEl) return;
+            let total = 0;
+            const selects = gridEl.querySelectorAll('select');
+            selects.forEach(function (sel) {
+                const parsed = parseInt(sel.value, 10);
+                if (!isNaN(parsed) && parsed > 0) {
+                    total += parsed;
+                }
+            });
+            totalEl.textContent = `Total: ${total} Hrs / Month`;
+        }
+
+        function buildSelectElement(subjectName, currentVal) {
+            const select = document.createElement('select');
+            select.name = `subject_hours[${subjectName}]`;
+            select.required = true;
+            select.className = variant === 'user' ? 'app-select' : 'form-select';
+
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = '';
+            defaultOpt.textContent = 'Select Hours / Month';
+            defaultOpt.disabled = true;
+            defaultOpt.hidden = (variant === 'user');
+            if (!currentVal) {
+                defaultOpt.selected = true;
+            }
+            select.appendChild(defaultOpt);
+
+            hourOptions.forEach(function (hrs) {
+                const opt = document.createElement('option');
+                opt.value = String(hrs);
+                opt.textContent = `${hrs} Hrs / Month`;
+                if (currentVal && String(hrs) === String(currentVal)) {
+                    opt.selected = true;
+                }
+                select.appendChild(opt);
+            });
+
+            const key = subjectName.trim().toLowerCase();
+            select.addEventListener('change', function () {
+                selectedHoursMap[key] = this.value;
+                updateTotal();
+            });
+
+            return select;
+        }
+
+        function render(checkedItems) {
+            const subjectNames = [];
+            if (checkedItems) {
+                Array.from(checkedItems).forEach(function (item) {
+                    const name = typeof item === 'string' ? item : (item && item.value ? item.value : '');
+                    const trimmed = String(name).trim();
+                    if (trimmed && subjectNames.indexOf(trimmed) === -1) {
+                        subjectNames.push(trimmed);
+                    }
+                });
+            }
+
+            gridEl.innerHTML = '';
+
+            if (subjectNames.length === 0) {
+                sectionEl.style.display = 'none';
+                updateTotal();
+                return;
+            }
+
+            sectionEl.style.display = 'block';
+
+            subjectNames.forEach(function (subjectName) {
+                const key = subjectName.trim().toLowerCase();
+                const currentVal = selectedHoursMap[key] || '';
+
+                if (variant === 'user') {
+                    const card = document.createElement('div');
+                    card.className = 'subject-hours-card';
+
+                    const label = document.createElement('label');
+                    label.className = 'subject-hours-label';
+                    label.textContent = subjectName;
+
+                    const wrap = document.createElement('div');
+                    wrap.className = 'input-wrap select-wrap';
+
+                    const select = buildSelectElement(subjectName, currentVal);
+                    wrap.appendChild(select);
+
+                    const svgNS = 'http://www.w3.org/2000/svg';
+                    const svg = document.createElementNS(svgNS, 'svg');
+                    svg.setAttribute('class', 'select-arrow');
+                    svg.setAttribute('width', '18');
+                    svg.setAttribute('height', '12');
+                    svg.setAttribute('viewBox', '0 0 18 12');
+                    svg.setAttribute('fill', 'none');
+                    const path = document.createElementNS(svgNS, 'path');
+                    path.setAttribute('d', 'M2 2L9 9L16 2');
+                    path.setAttribute('stroke', '#0B5D36');
+                    path.setAttribute('stroke-width', '2.5');
+                    path.setAttribute('stroke-linecap', 'round');
+                    path.setAttribute('stroke-linejoin', 'round');
+                    svg.appendChild(path);
+                    wrap.appendChild(svg);
+
+                    card.appendChild(label);
+                    card.appendChild(wrap);
+                    gridEl.appendChild(card);
+                } else {
+                    const col = document.createElement('div');
+                    col.className = 'col-md-4 col-sm-6';
+
+                    const label = document.createElement('label');
+                    label.className = 'form-label fs-12 fw-semibold text-dark mb-1';
+                    label.textContent = subjectName + ' (Hours / Month)';
+
+                    const inputGroup = document.createElement('div');
+                    inputGroup.className = 'input-group';
+
+                    const iconSpan = document.createElement('span');
+                    iconSpan.className = 'input-group-text bg-light';
+                    iconSpan.innerHTML = '<i class="ti ti-clock"></i>';
+
+                    const select = buildSelectElement(subjectName, currentVal);
+                    inputGroup.appendChild(iconSpan);
+                    inputGroup.appendChild(select);
+
+                    col.appendChild(label);
+                    col.appendChild(inputGroup);
+                    gridEl.appendChild(col);
+                }
+            });
+
+            updateTotal();
+        }
+
+        return render;
+    }
+
     return {
         initSelectChain,
-        initMultiselectChain
+        initMultiselectChain,
+        initSubjectHoursSync
     };
 })();

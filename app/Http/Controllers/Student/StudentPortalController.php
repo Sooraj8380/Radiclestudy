@@ -988,6 +988,10 @@ class StudentPortalController extends Controller
             ->pluck('batch_id')
             ->toArray();
 
+        if (empty($batchIds) && empty($tuitionSubjectIds)) {
+            abort(403, 'You do not have any active enrolments to download class notes.');
+        }
+
         $note = FacultyNote::active()
             ->where(function ($q) use ($batchIds, $tuitionSubjectIds, $studentDetail, $activeSubjectNames) {
                 if (!empty($batchIds)) {
@@ -1360,42 +1364,11 @@ class StudentPortalController extends Controller
             return $invoice;
         }
 
-        // Auto-generate invoice if missing (e.g. historical payment recorded or enrolled courses)
-        $billingService = app(TuitionBillingService::class);
-        $billingData = $billingService->calculateStudentBilling($studentDetail, $month);
-
-        if ($billingData['total_payable'] <= 0 && $billingData['total_paid'] <= 0 && empty($billingData['courses'])) {
-            return null;
-        }
-
-        $invoiceNumber = TuitionInvoice::generateInvoiceNumber($month, $studentDetail->id);
-        $invoice = TuitionInvoice::create([
-            'student_detail_id' => $studentDetail->id,
-            'billing_month'     => $month,
-            'invoice_number'    => $invoiceNumber,
-            'due_date'          => $billingData['due_date'],
-            'total_hours'       => $billingData['total_hours'],
-            'total_amount'      => $billingData['total_payable'],
-            'paid_amount'       => $billingData['total_paid'],
-            'balance_amount'    => $billingData['remaining_due'],
-            'status'            => $billingData['payment_status'],
+        $result = app(TuitionBillingService::class)->generateOrUpdateInvoice($studentDetail, $month, [
+            'create_razorpay_link' => false,
         ]);
 
-        foreach ($billingData['courses'] as $course) {
-            $invoice->items()->create([
-                'tuition_subject_id' => $course['subject_id'] ?? null,
-                'batch_id'           => $course['batch_id'] ?? null,
-                'course_name'        => $course['course_name'] ?? 'Tuition Class',
-                'course_type'        => $course['course_type'] ?? 'individual',
-                'joined_date'        => $course['effective_start'] ?? null,
-                'billed_classes'     => $course['billed_classes'] ?? 0,
-                'billed_hours'       => $course['billed_hours'] ?? 0.00,
-                'hourly_rate'        => $course['hourly_rate'] ?? 0.00,
-                'subtotal'           => $course['amount'] ?? 0.00,
-            ]);
-        }
-
-        return $invoice->fresh('items');
+        return $result['invoice'];
     }
 
     /**

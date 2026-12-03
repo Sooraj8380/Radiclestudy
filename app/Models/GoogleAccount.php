@@ -21,6 +21,11 @@ class GoogleAccount extends Model
         'is_default',
     ];
 
+    protected $hidden = [
+        'access_token',
+        'refresh_token',
+    ];
+
     protected $casts = [
         'expires_at' => 'datetime',
         'is_default' => 'boolean',

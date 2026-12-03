@@ -18,7 +18,9 @@ use App\Rules\GradeBelongsToCurriculum;
 use App\Rules\SubjectBelongsToGradeAndCurriculum;
 use App\Services\GoogleMeetService;
 use App\Models\StudentAuth;
+use App\Models\TuitionInvoice;
 use App\Services\Msg91EmailService;
+use App\Services\TuitionBillingService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
 
@@ -145,7 +147,7 @@ class ApplicationController extends Controller
             $request->merge(['secondary_phone' => $cleanSec]);
         }
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'enquiry_id'        => 'nullable|exists:enquiries,id',
             'student_name'      => 'required|string|max:60',
             'student_type'      => 'required|string|in:New Joinee,Existing Student',
@@ -170,7 +172,7 @@ class ApplicationController extends Controller
             'secondary_name'    => 'nullable|string|max:60',
             'secondary_phone'   => 'nullable|string|max:15',
             'status'            => 'nullable|string|in:new,joined,cancelled',
-        ], [
+        ], Application::subjectHoursValidationRules($request->input('subjects'))), array_merge([
             'student_name.required'        => 'Student name is required.',
             'student_name.max'             => 'Student name cannot exceed 60 characters.',
             'student_type.required'        => 'Please select student status.',
@@ -195,11 +197,13 @@ class ApplicationController extends Controller
             'phone_number.regex'           => 'Phone number can contain only numbers and optional leading +.',
             'secondary_name.max'           => 'Emergency contact name cannot exceed 60 characters.',
             'secondary_phone.max'          => 'Emergency phone number cannot exceed 15 digits.',
-        ]);
+        ], Application::subjectHoursValidationMessages()));
 
         $subjectsString = is_array($validated['subjects'])
             ? implode(', ', $validated['subjects'])
             : $validated['subjects'];
+
+        $subjectHours = Application::normalizeSubjectHours($validated['subjects'], $validated['subject_hours'] ?? []);
 
         $applicationCode = Application::generateApplicationCode();
 
@@ -228,6 +232,7 @@ class ApplicationController extends Controller
             'grade'             => $validated['grade'],
             'course_type'       => $validated['course_type'] ?? null,
             'subjects'          => $subjectsString,
+            'subject_hours'     => $subjectHours,
             'location'          => $validated['location'],
             'country'           => $validated['country'] ?? null,
             'timezone'          => $validated['timezone'] ?? null,
@@ -386,7 +391,18 @@ class ApplicationController extends Controller
         $subjectsData = $request->input('subjects_data', []);
         $enrollmentNo = $this->performTuitionConversion($application, $subjectsData);
 
-        return redirect()->route('admin.application.show', $application->id)->with('success', 'Application (' . ($application->application_code ?? 'RSAPP-' . $application->id) . ') successfully converted to Tuition! Student joined and individual tuition records created for each subject (Enrollment #' . $enrollmentNo . ').');
+        $invoiceNote = '';
+        $student = $application->fresh()->studentDetail;
+        if ($student) {
+            $regInvoice = TuitionInvoice::where('student_detail_id', $student->id)
+                ->where('billing_month', now()->format('F Y'))
+                ->first();
+            if ($regInvoice) {
+                $invoiceNote = " Registration invoice #{$regInvoice->invoice_number} (₹" . number_format($regInvoice->balance_amount, 2) . ") generated for collection before first class.";
+            }
+        }
+
+        return redirect()->route('admin.application.show', $application->id)->with('success', 'Application (' . ($application->application_code ?? 'RSAPP-' . $application->id) . ') successfully converted to Tuition! Student joined and individual tuition records created for each subject (Enrollment #' . $enrollmentNo . ').' . $invoiceNote);
     }
 
     /**
@@ -675,6 +691,8 @@ class ApplicationController extends Controller
 
         $application->update(['subject_statuses' => $statuses]);
 
+        $this->generateRegistrationInvoiceForStudent($student);
+
         return $enrollmentNo;
     }
 
@@ -725,8 +743,19 @@ class ApplicationController extends Controller
             $batchMsg = " Assigned to Individual (1-on-1) Tuition.";
         }
 
+        $invoiceNote = '';
+        $student = $application->fresh()->studentDetail;
+        if ($student) {
+            $regInvoice = TuitionInvoice::where('student_detail_id', $student->id)
+                ->where('billing_month', now()->format('F Y'))
+                ->first();
+            if ($regInvoice) {
+                $invoiceNote = " Registration invoice #{$regInvoice->invoice_number} (₹" . number_format($regInvoice->balance_amount, 2) . ") generated for collection before first class.";
+            }
+        }
+
         return redirect()->route('admin.application.show', $application->id)
-            ->with('success', "Subject '{$subjectName}' successfully converted to Tuition!{$batchMsg} (Enrollment #{$enrollmentNo})");
+            ->with('success', "Subject '{$subjectName}' successfully converted to Tuition!{$batchMsg} (Enrollment #{$enrollmentNo}).{$invoiceNote}");
     }
 
     /**
@@ -1026,7 +1055,36 @@ class ApplicationController extends Controller
         $statuses[trim($subjectName)] = 'joined';
         $application->update(['subject_statuses' => $statuses]);
 
+        $this->generateRegistrationInvoiceForStudent($student);
+
         return $enrollmentNo;
+    }
+
+    /**
+     * Generate or refresh the initial registration invoice (joined date to month-end)
+     * so fee payment can be collected before the student attends their first class.
+     */
+    protected function generateRegistrationInvoiceForStudent(StudentDetail $student): ?TuitionInvoice
+    {
+        try {
+            $result = app(TuitionBillingService::class)->generateOrUpdateInvoice(
+                $student->fresh(['tuitionSubjects.tuitionSchedules', 'tuitionSubjects.batches.batchSchedules']),
+                now()->format('F Y'),
+                [
+                    'invoice_type'         => 'registration',
+                    'create_razorpay_link' => true,
+                ]
+            );
+
+            return $result['invoice'] ?? null;
+        } catch (\Throwable $e) {
+            Log::error('Failed to auto-generate registration invoice on tuition conversion: ' . $e->getMessage(), [
+                'student_id' => $student->id,
+                'exception'  => $e,
+            ]);
+
+            return null;
+        }
     }
 
     /**
@@ -1747,7 +1805,7 @@ class ApplicationController extends Controller
             $request->merge(['secondary_phone' => $cleanSec]);
         }
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'student_name'      => 'required|string|max:60',
             'student_type'      => 'required|string|in:New Joinee,Existing Student',
             'enrollment_number' => 'nullable|required_if:student_type,Existing Student|string|max:50',
@@ -1771,7 +1829,7 @@ class ApplicationController extends Controller
             'secondary_name'    => 'nullable|string|max:60',
             'secondary_phone'   => 'nullable|string|max:15',
             'status'            => 'nullable|string|in:new,joined,cancelled',
-        ], [
+        ], Application::subjectHoursValidationRules($request->input('subjects'))), array_merge([
             'student_name.required'        => 'Student name is required.',
             'student_name.max'             => 'Student name cannot exceed 60 characters.',
             'student_type.required'        => 'Please select student status.',
@@ -1796,11 +1854,13 @@ class ApplicationController extends Controller
             'phone_number.regex'           => 'Phone number can contain only numbers and optional leading +.',
             'secondary_name.max'           => 'Emergency contact name cannot exceed 60 characters.',
             'secondary_phone.max'          => 'Emergency phone number cannot exceed 15 digits.',
-        ]);
+        ], Application::subjectHoursValidationMessages()));
 
         $subjectsString = is_array($validated['subjects'])
             ? implode(', ', $validated['subjects'])
             : $validated['subjects'];
+
+        $subjectHours = Application::normalizeSubjectHours($validated['subjects'], $validated['subject_hours'] ?? []);
 
         $targetStatus = $application->status === 'joined' ? 'joined' : ($validated['status'] ?? $application->status);
 
@@ -1829,6 +1889,7 @@ class ApplicationController extends Controller
             'grade'             => $validated['grade'],
             'course_type'       => $validated['course_type'] ?? null,
             'subjects'          => $subjectsString,
+            'subject_hours'     => $subjectHours,
             'location'          => $validated['location'],
             'country'           => $validated['country'] ?? null,
             'timezone'          => $validated['timezone'] ?? null,

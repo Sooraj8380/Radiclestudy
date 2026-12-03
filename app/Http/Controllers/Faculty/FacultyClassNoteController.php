@@ -210,7 +210,7 @@ class FacultyClassNoteController extends Controller
         if ($request->hasFile('file')) {
             $file = $request->file('file');
             $fileName = $file->getClientOriginalName();
-            $fileExt = strtolower($file->getClientOriginalExtension());
+            $fileExt = strtolower($file->extension() ?: $file->getClientOriginalExtension());
             $bytes = $file->getSize();
             $fileSize = $this->formatBytes($bytes);
 
@@ -349,7 +349,7 @@ class FacultyClassNoteController extends Controller
 
             $file = $request->file('file');
             $data['file_name'] = $file->getClientOriginalName();
-            $data['file_extension'] = strtolower($file->getClientOriginalExtension());
+            $data['file_extension'] = strtolower($file->extension() ?: $file->getClientOriginalExtension());
             $data['file_size'] = $this->formatBytes($file->getSize());
 
             $uploadDir = public_path("uploads/faculty_notes/{$faculty->id}");

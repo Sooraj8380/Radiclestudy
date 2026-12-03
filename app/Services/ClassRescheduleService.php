@@ -298,8 +298,8 @@ class ClassRescheduleService
             ];
         }
 
-        // 2. Recurring schedules matching $dayName
-        $schedulesData = $faculty->getAllOccupiedSchedules();
+        // 2. Recurring schedules matching $dayName (date-specific demos on $date are already covered by DailyClassSession above)
+        $schedulesData = $faculty->getAllOccupiedSchedules(null, null, null, false);
         foreach ($schedulesData['list'] ?? [] as $sched) {
             if (strcasecmp(trim($sched['day'] ?? ''), $dayName) === 0) {
                 $occupied[] = [

@@ -27,42 +27,19 @@ use Illuminate\Validation\ValidationException;
 class AuthController extends Controller
 {
     /**
-     * Show registration form.
+     * Show registration form (disabled for public access).
      */
     public function register()
     {
-        return view('auth.register');
+        abort(403, 'Public administrator registration is disabled.');
     }
 
     /**
-     * Handle user registration.
+     * Handle user registration (disabled for public access).
      */
     public function registerStore(Request $request)
     {
-        $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'password' => [
-                'required',
-                'confirmed',
-                PasswordRule::min(8)
-                    ->letters()
-                    ->mixedCase()
-                    ->numbers()
-                    ->symbols(),
-            ],
-        ]);
-
-        $user = User::create([
-            'name' => $request->name,
-            'email' => strtolower($request->email),
-            'usertype' => 'admin',
-            'password' => Hash::make($request->password),
-        ]);
-
-        Auth::login($user);
-
-        return $this->redirectBasedOnRole($user, 'Registration successful! Welcome to your dashboard.');
+        abort(403, 'Public administrator registration is disabled.');
     }
 
     /**

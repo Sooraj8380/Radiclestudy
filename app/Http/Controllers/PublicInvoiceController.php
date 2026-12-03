@@ -19,7 +19,7 @@ class PublicInvoiceController extends Controller
      */
     public function show($token, Request $request)
     {
-        // 1. Primary lookup by secure token
+        // 1. Strict lookup by high-entropy secure token only (prevents sequential invoice_number enumeration)
         $invoice = TuitionInvoice::with([
             'studentDetail' => function ($q) {
                 $q->with('applications');
@@ -29,18 +29,7 @@ class PublicInvoiceController extends Controller
             },
         ])->where('secure_token', $token)->first();
 
-        // 2. Backward compatibility & seamless upgrade: if requested by legacy invoice_number
         if (!$invoice) {
-            $legacyInvoice = TuitionInvoice::where('invoice_number', $token)->first();
-            if ($legacyInvoice) {
-                if (empty($legacyInvoice->secure_token)) {
-                    $legacyInvoice->secure_token = TuitionInvoice::generateSecureToken();
-                    $legacyInvoice->saveQuietly();
-                }
-                // Redirect legacy plain invoice number to the masked secure URL
-                return redirect()->route('invoice.public_view', $legacyInvoice->secure_token);
-            }
-
             abort(404, 'Invoice not found or invalid security link.');
         }
 
@@ -58,8 +47,21 @@ class PublicInvoiceController extends Controller
 
         // Format dates
         $billingMonth = $invoice->billing_month;
-        $dueDateFormatted = $invoice->due_date ? Carbon::parse($invoice->due_date)->format('d M Y') : date('t M Y', strtotime($billingMonth));
+        $isRegistration = ($invoice->invoice_type === 'registration');
+        $dueDateFormatted = $invoice->due_date
+            ? Carbon::parse($invoice->due_date)->format('d M Y')
+            : Carbon::createFromFormat('F Y', $billingMonth)->startOfMonth()->format('d M Y');
         $issueDateFormatted = $invoice->created_at ? $invoice->created_at->format('d M Y') : date('d M Y');
+        $paymentTermsLabel = $isRegistration
+            ? 'Registration Payment (Due Before First Class)'
+            : 'Monthly Advance (Due 1st of Month)';
+
+        $regularItems   = $items->where('item_type', '!=', 'extra_hour')->values();
+        $extraHourItems = $items->where('item_type', 'extra_hour')->values();
+        $regularTotal   = (float) $regularItems->sum('subtotal');
+        $regularHours   = (float) $regularItems->sum('billed_hours');
+        $extraTotal     = (float) $extraHourItems->sum('subtotal');
+        $extraHours     = (float) $extraHourItems->sum('billed_hours');
 
         // Due amount to pay
         $dueAmount = $invoice->balance_amount > 0 ? (float) $invoice->balance_amount : (float) $invoice->total_amount;
@@ -78,19 +80,27 @@ class PublicInvoiceController extends Controller
         $autoDownload = $request->has('download') || $request->has('print');
 
         return view('invoices.public_invoice', [
-            'invoice'           => $invoice,
-            'student'           => $student,
-            'items'             => $items,
-            'curriculum'        => $curriculum,
-            'grade'             => $grade,
-            'billingMonth'      => $billingMonth,
-            'dueDateFormatted'  => $dueDateFormatted,
-            'issueDateFormatted'=> $issueDateFormatted,
-            'dueAmount'         => $dueAmount,
-            'isPaid'            => $isPaid,
-            'paymentUrl'        => $invoice->payment_url,
-            'paymentRecord'     => $paymentRecord,
-            'autoDownload'      => $autoDownload,
+            'invoice'            => $invoice,
+            'student'            => $student,
+            'items'              => $items,
+            'regularItems'       => $regularItems,
+            'extraHourItems'     => $extraHourItems,
+            'regularTotal'       => $regularTotal,
+            'regularHours'       => $regularHours,
+            'extraTotal'         => $extraTotal,
+            'extraHours'         => $extraHours,
+            'isRegistration'     => $isRegistration,
+            'paymentTermsLabel'  => $paymentTermsLabel,
+            'curriculum'         => $curriculum,
+            'grade'              => $grade,
+            'billingMonth'       => $billingMonth,
+            'dueDateFormatted'   => $dueDateFormatted,
+            'issueDateFormatted' => $issueDateFormatted,
+            'dueAmount'          => $dueAmount,
+            'isPaid'             => $isPaid,
+            'paymentUrl'         => $invoice->payment_url,
+            'paymentRecord'      => $paymentRecord,
+            'autoDownload'       => $autoDownload,
         ]);
     }
 }

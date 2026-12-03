@@ -13,6 +13,7 @@ class TuitionInvoice extends Model
 
     protected $fillable = [
         'invoice_number',
+        'invoice_type',
         'secure_token',
         'student_detail_id',
         'billing_month',
@@ -29,6 +30,8 @@ class TuitionInvoice extends Model
         'first_reminder_sent_at',
         'second_reminder_sent_at',
         'second_reminder_notes',
+        'final_reminder_sent_at',
+        'final_reminder_notes',
         'notes',
     ];
 
@@ -37,6 +40,7 @@ class TuitionInvoice extends Model
         'paid_at'                 => 'datetime',
         'first_reminder_sent_at'  => 'datetime',
         'second_reminder_sent_at' => 'datetime',
+        'final_reminder_sent_at'  => 'datetime',
         'total_hours'             => 'decimal:2',
         'total_amount'   => 'decimal:2',
         'paid_amount'    => 'decimal:2',

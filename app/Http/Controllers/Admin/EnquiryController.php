@@ -586,8 +586,8 @@ class EnquiryController extends Controller
 
         $dayOfWeek = Carbon::parse($demoDate)->format('l');
 
-        // Check Batch and Tuition occupied schedules
-        $occupiedData = $faculty->getAllOccupiedSchedules();
+        // Check Batch and Tuition recurring occupied schedules (date-specific demos are checked separately below)
+        $occupiedData = $faculty->getAllOccupiedSchedules(null, null, null, false);
         foreach ($occupiedData['list'] as $occ) {
             if (strcasecmp(trim($occ['day']), $dayOfWeek) === 0) {
                 if (Batch::slotsOverlap($timeSlot, $occ['time_slot'])) {

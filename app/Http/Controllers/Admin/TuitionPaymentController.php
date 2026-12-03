@@ -502,75 +502,24 @@ class TuitionPaymentController extends Controller
     {
         $student = StudentDetail::findOrFail($id);
         $month = $request->input('month', date('F Y'));
-        $billingData = $billingService->calculateStudentBilling($student, $month);
+        $invoiceType = $request->input('invoice_type', 'monthly_advance');
 
-        if ($billingData['total_payable'] <= 0) {
+        $result = $billingService->generateOrUpdateInvoice($student, $month, [
+            'invoice_type'         => $invoiceType,
+            'create_razorpay_link' => true,
+            'razorpay_service'     => $razorpayService,
+        ]);
+
+        if (!empty($result['skipped']) && !$result['invoice']) {
             return back()->with('error', 'Total payable fee is ₹0.00. Please verify tuition hourly rates and schedules.');
         }
 
-        $invoiceNumber = TuitionInvoice::generateInvoiceNumber($month, $student->id);
-
-        $invoice = TuitionInvoice::updateOrCreate(
-            [
-                'student_detail_id' => $student->id,
-                'billing_month'     => $month,
-            ],
-            [
-                'invoice_number' => $invoiceNumber,
-                'due_date'       => $billingData['due_date'],
-                'total_hours'    => $billingData['total_hours'],
-                'total_amount'   => $billingData['total_payable'],
-                'paid_amount'    => $billingData['total_paid'],
-                'balance_amount' => $billingData['remaining_due'],
-                'status'         => $billingData['payment_status'],
-            ]
-        );
-
-        // Populate itemized line breakdown
-        $invoice->items()->delete();
-        foreach ($billingData['courses'] as $course) {
-            $invoice->items()->create([
-                'tuition_subject_id' => $course['subject_id'],
-                'batch_id'           => $course['batch']?->id,
-                'course_name'        => $course['subject_name'],
-                'course_type'        => $course['is_individual'] ? 'individual' : 'batch',
-                'joined_date'        => $course['joined_date'],
-                'billed_classes'     => $course['billed_classes'],
-                'billed_hours'       => $course['billed_hours'],
-                'hourly_rate'        => $course['hourly_rate'],
-                'subtotal'           => $course['amount'],
-            ]);
+        $invoice = $result['invoice'];
+        if ($result['success'] && !empty($invoice?->payment_url)) {
+            return back()->with('success', "Invoice #{$invoice->invoice_number} generated successfully! Razorpay Payment Link: {$invoice->payment_url}");
         }
 
-        // Generate or refresh Razorpay payment link for the remaining due
-        $dueAmount = $billingData['remaining_due'] > 0 ? $billingData['remaining_due'] : $billingData['total_payable'];
-        $linkResult = $razorpayService->createPaymentLink(
-            $dueAmount,
-            "Radicle Study Tuition Fee - {$month} - {$student->student_name}",
-            [
-                'name'    => $student->student_name,
-                'contact' => $student->phone_number,
-                'email'   => $student->email,
-            ],
-            $invoice->invoice_number,
-            [
-                'student_id'    => (string) $student->id,
-                'invoice_id'    => (string) $invoice->id,
-                'billing_month' => $month,
-            ],
-            route('payment.razorpay.callback')
-        );
-
-        if ($linkResult['success']) {
-            $invoice->update([
-                'razorpay_link_id' => $linkResult['id'],
-                'payment_url'      => $linkResult['short_url'],
-            ]);
-
-            return back()->with('success', "Invoice #{$invoice->invoice_number} generated successfully! Razorpay Payment Link: {$linkResult['short_url']}");
-        }
-
-        return back()->with('success', "Invoice #{$invoice->invoice_number} created, but Razorpay link could not be generated: " . ($linkResult['error'] ?? 'Check API keys'));
+        return back()->with('success', "Invoice #{$invoice->invoice_number} created, but Razorpay link could not be generated: " . ($result['error'] ?? 'Check API keys'));
     }
 
     /**
@@ -580,51 +529,18 @@ class TuitionPaymentController extends Controller
     {
         $student = StudentDetail::findOrFail($id);
         $month = $request->input('month', date('F Y'));
-        $billingData = $billingService->calculateStudentBilling($student, $month);
 
-        $invoice = TuitionInvoice::where('student_detail_id', $student->id)->where('billing_month', $month)->first();
+        $result = $billingService->generateOrUpdateInvoice($student, $month, [
+            'create_razorpay_link' => true,
+            'razorpay_service'     => $razorpayService,
+        ]);
 
-        // If invoice or payment URL does not exist yet, generate it automatically
-        if (!$invoice || empty($invoice->payment_url)) {
-            $invoiceNumber = TuitionInvoice::generateInvoiceNumber($month, $student->id);
-            $invoice = TuitionInvoice::updateOrCreate(
-                ['student_detail_id' => $student->id, 'billing_month' => $month],
-                [
-                    'invoice_number' => $invoiceNumber,
-                    'due_date'       => $billingData['due_date'],
-                    'total_hours'    => $billingData['total_hours'],
-                    'total_amount'   => $billingData['total_payable'],
-                    'paid_amount'    => $billingData['total_paid'],
-                    'balance_amount' => $billingData['remaining_due'],
-                    'status'         => $billingData['payment_status'],
-                ]
-            );
+        $billingData = $result['billing_data'];
+        $invoice     = $result['invoice'];
 
-            $dueAmount = $billingData['remaining_due'] > 0 ? $billingData['remaining_due'] : $billingData['total_payable'];
-            if ($dueAmount > 0) {
-                $linkResult = $razorpayService->createPaymentLink(
-                    $dueAmount,
-                    "Radicle Study Tuition Fee - {$month} - {$student->student_name}",
-                    [
-                        'name'    => $student->student_name,
-                        'contact' => $student->phone_number,
-                        'email'   => $student->email,
-                    ],
-                    $invoice->invoice_number,
-                    ['student_id' => (string) $student->id, 'month' => $month],
-                    route('payment.razorpay.callback')
-                );
-
-                if ($linkResult['success']) {
-                    $invoice->update([
-                        'razorpay_link_id' => $linkResult['id'],
-                        'payment_url'      => $linkResult['short_url'],
-                    ]);
-                }
-            }
+        if (!$invoice) {
+            return back()->with('error', 'No billable invoice items found for ' . $month . '.');
         }
-
-        $paymentUrl = $invoice->payment_url ?? '';
 
         // Compose itemized WhatsApp invoice message
         $lines = [];
@@ -632,12 +548,21 @@ class TuitionPaymentController extends Controller
         $lines[] = "Dear Parent / Student,";
         $lines[] = "Tuition fee invoice for *{$student->student_name}* (#{$student->enrollment_number}) for *{$month}* has been generated.";
         $lines[] = "";
-        $lines[] = "*Course & Hourly Breakdown:*";
+        $lines[] = "*{$month} Regular Class Fees:*";
         foreach ($billingData['courses'] as $c) {
             $typeLabel = $c['is_individual'] ? '1-on-1' : 'Batch';
             $lines[] = "• *{$c['subject_name']}* ({$typeLabel})";
             $lines[] = "  Joined: {$c['joined_formatted']} | {$c['billed_classes']} class(es) • {$c['billed_hours']} hrs @ ₹" . number_format($c['hourly_rate'], 2) . "/hr";
             $lines[] = "  Subtotal: *₹" . number_format($c['amount'], 2) . "*";
+        }
+        if (!empty($billingData['previous_extra_hours'])) {
+            $lines[] = "";
+            $lines[] = "*Previous Month Extra Hours (Separate):*";
+            foreach ($billingData['previous_extra_hours'] as $ex) {
+                $lines[] = "• *{$ex['reference_month']} Extra Hours - {$ex['subject_name']}*";
+                $lines[] = "  {$ex['billed_classes']} session(s) • {$ex['billed_hours']} hrs @ ₹" . number_format($ex['hourly_rate'], 2) . "/hr";
+                $lines[] = "  Subtotal: *₹" . number_format($ex['amount'], 2) . "*";
+            }
         }
         $lines[] = "--------------------------------------";
         $lines[] = "Total Classes: *{$billingData['total_classes']} sessions ({$billingData['total_hours']} hrs)*";
@@ -705,10 +630,11 @@ class TuitionPaymentController extends Controller
      */
     public function razorpayCallback(Request $request, RazorpayService $razorpayService, Msg91WhatsAppService $whatsAppService)
     {
-        $linkId = $request->input('razorpay_payment_link_id');
-        $paymentId = $request->input('razorpay_payment_id');
-        $linkStatus = $request->input('razorpay_payment_link_status');
-        $refId = $request->input('razorpay_payment_link_reference_id');
+        $linkId = (string) $request->input('razorpay_payment_link_id', '');
+        $paymentId = (string) $request->input('razorpay_payment_id', '');
+        $linkStatus = (string) $request->input('razorpay_payment_link_status', '');
+        $refId = (string) $request->input('razorpay_payment_link_reference_id', '');
+        $signature = (string) $request->input('razorpay_signature', '');
 
         Log::info('Razorpay Callback Received', [
             'link_id'    => $linkId,
@@ -717,20 +643,53 @@ class TuitionPaymentController extends Controller
             'ref_id'     => $refId,
         ]);
 
-        $invoice = null;
-        if ($linkId) {
-            $invoice = TuitionInvoice::with(['studentDetail', 'items'])->where('razorpay_link_id', $linkId)->first();
-        }
-        if (!$invoice && $refId) {
-            $invoice = TuitionInvoice::with(['studentDetail', 'items'])->where('invoice_number', $refId)->first();
+        if (
+            !$razorpayService->verifyPaymentLinkSignature($linkId, $refId, $linkStatus, $paymentId, $signature)
+            || $linkStatus !== 'paid'
+        ) {
+            Log::warning('Razorpay Callback rejected: invalid signature or unpaid status.', [
+                'link_id'    => $linkId,
+                'payment_id' => $paymentId,
+                'status'     => $linkStatus,
+                'ref_id'     => $refId,
+            ]);
+            abort(403, 'Invalid or unverified payment signature.');
         }
 
-        if ($invoice) {
-            // Fetch comprehensive payment details from Razorpay API
-            $paymentData = !empty($paymentId) ? $razorpayService->fetchPayment($paymentId) : [];
-            $method = !empty($paymentData['method']) ? ucfirst($paymentData['method']) : 'Online';
+        $invoice = TuitionInvoice::with(['studentDetail', 'items'])
+            ->where('razorpay_link_id', $linkId)
+            ->first();
 
-            // Mark invoice as paid
+        if (!$invoice && $refId !== '') {
+            $invoice = TuitionInvoice::with(['studentDetail', 'items'])
+                ->where('invoice_number', $refId)
+                ->first();
+        }
+
+        if (!$invoice) {
+            abort(404, 'Invoice not found.');
+        }
+
+        // Verify directly against Razorpay API that payment is captured and matches invoice amount
+        $paymentData = $razorpayService->fetchPayment($paymentId);
+        $expectedPaise = (int) round(($invoice->balance_amount > 0 ? $invoice->balance_amount : $invoice->total_amount) * 100);
+        $paidStatus = $paymentData['status'] ?? '';
+        $paidAmountPaise = (int) ($paymentData['amount'] ?? 0);
+
+        if ($paidStatus !== 'captured' || $paidAmountPaise < $expectedPaise) {
+            Log::warning('Razorpay Callback rejected: payment not captured or amount mismatch.', [
+                'invoice_id'     => $invoice->id,
+                'payment_id'     => $paymentId,
+                'paid_status'    => $paidStatus,
+                'paid_paise'     => $paidAmountPaise,
+                'expected_paise' => $expectedPaise,
+            ]);
+            abort(403, 'Payment could not be verified with Razorpay.');
+        }
+
+        $method = !empty($paymentData['method']) ? ucfirst($paymentData['method']) : 'Online';
+
+        if ($invoice->status !== 'paid') {
             $invoice->update([
                 'status'              => 'paid',
                 'paid_amount'         => $invoice->total_amount,
@@ -749,7 +708,7 @@ class TuitionPaymentController extends Controller
                     'amount'            => $invoice->total_amount,
                     'paid_date'         => now(),
                     'payment_method'    => "Razorpay ({$method})",
-                    'transaction_id'    => $paymentId ?: ('RZP-' . strtoupper(Str::random(10))),
+                    'transaction_id'    => $paymentId,
                     'payment_status'    => 'paid',
                     'notes'             => "Online Payment for Invoice #{$invoice->invoice_number} via Razorpay",
                 ]);
@@ -763,19 +722,17 @@ class TuitionPaymentController extends Controller
                     Log::error("Failed to auto-send payment confirmation WhatsApp: " . $e->getMessage());
                 }
             }
-
-            if (auth()->check() && in_array(auth()->user()->role ?? '', ['admin', 'superadmin'])) {
-                return redirect()->route('admin.payments.student', [
-                    'id'    => $invoice->student_detail_id,
-                    'month' => $invoice->billing_month,
-                ])->with('success', "Payment of ₹" . number_format($invoice->total_amount, 2) . " captured successfully via Razorpay ({$method})! Invoice status updated to PAID and WhatsApp confirmation sent.");
-            }
-
-            return redirect()->to($invoice->public_url)
-                ->with('success', "Payment of ₹" . number_format($invoice->total_amount, 2) . " received successfully! Thank you.");
         }
 
-        return redirect()->route('index')->with('success', 'Razorpay transaction recorded successfully.');
+        if (auth()->check() && auth()->user()->isAdmin()) {
+            return redirect()->route('admin.payments.student', [
+                'id'    => $invoice->student_detail_id,
+                'month' => $invoice->billing_month,
+            ])->with('success', "Payment of ₹" . number_format($invoice->total_amount, 2) . " captured successfully via Razorpay ({$method})! Invoice status updated to PAID and WhatsApp confirmation sent.");
+        }
+
+        return redirect()->to($invoice->public_url)
+            ->with('success', "Payment of ₹" . number_format($invoice->total_amount, 2) . " received successfully! Thank you.");
     }
 
     /**
@@ -783,8 +740,20 @@ class TuitionPaymentController extends Controller
      */
     public function razorpayWebhook(Request $request, RazorpayService $razorpayService, Msg91WhatsAppService $whatsAppService)
     {
+        $rawBody = $request->getContent();
+        $webhookSignature = (string) $request->header('X-Razorpay-Signature', '');
+
+        if ($razorpayService->hasWebhookSecret()) {
+            if (!$razorpayService->verifyWebhookSignature($rawBody, $webhookSignature)) {
+                Log::warning('Razorpay Webhook rejected: invalid X-Razorpay-Signature.');
+                return response()->json(['status' => 'error', 'message' => 'Invalid signature'], 403);
+            }
+        } else {
+            Log::warning('Razorpay Webhook: RAZORPAY_WEBHOOK_SECRET is not configured; falling back to strict Razorpay API verification.');
+        }
+
         $payload = $request->all();
-        Log::info('Razorpay Webhook Received', $payload);
+        Log::info('Razorpay Webhook Received', ['event' => $payload['event'] ?? null]);
 
         $event = $payload['event'] ?? '';
 
@@ -803,7 +772,39 @@ class TuitionPaymentController extends Controller
             }
 
             if ($invoice) {
-                $paymentData = !empty($paymentId) ? $razorpayService->fetchPayment($paymentId) : [];
+                if (empty($paymentId)) {
+                    Log::warning('Razorpay Webhook rejected: missing payment_id.', ['invoice_id' => $invoice->id]);
+                    return response()->json(['status' => 'error', 'message' => 'Missing payment id'], 422);
+                }
+
+                // Always verify payment status and amount directly via Razorpay API
+                $paymentData = $razorpayService->fetchPayment((string) $paymentId);
+                $expectedPaise = (int) round(($invoice->balance_amount > 0 ? $invoice->balance_amount : $invoice->total_amount) * 100);
+                $paidStatus = $paymentData['status'] ?? '';
+                $paidAmountPaise = (int) ($paymentData['amount'] ?? 0);
+
+                if ($paidStatus !== 'captured' || $paidAmountPaise < $expectedPaise) {
+                    Log::warning('Razorpay Webhook rejected: API verification failed.', [
+                        'invoice_id'     => $invoice->id,
+                        'payment_id'     => $paymentId,
+                        'paid_status'    => $paidStatus,
+                        'paid_paise'     => $paidAmountPaise,
+                        'expected_paise' => $expectedPaise,
+                    ]);
+                    return response()->json(['status' => 'error', 'message' => 'Payment verification failed'], 403);
+                }
+
+                if ($linkId) {
+                    $linkData = $razorpayService->fetchPaymentLink((string) $linkId);
+                    if (($linkData['status'] ?? '') !== 'paid' || (!empty($linkData['reference_id']) && $linkData['reference_id'] !== $invoice->invoice_number)) {
+                        Log::warning('Razorpay Webhook rejected: payment link verification failed.', [
+                            'invoice_id' => $invoice->id,
+                            'link_id'    => $linkId,
+                        ]);
+                        return response()->json(['status' => 'error', 'message' => 'Payment link verification failed'], 403);
+                    }
+                }
+
                 $method = !empty($paymentData['method']) ? ucfirst($paymentData['method']) : 'Online';
 
                 if ($invoice->status !== 'paid') {
@@ -824,7 +825,7 @@ class TuitionPaymentController extends Controller
                             'amount'            => $invoice->total_amount,
                             'paid_date'         => now(),
                             'payment_method'    => "Razorpay ({$method})",
-                            'transaction_id'    => $paymentId ?: ('RZP-WH-' . strtoupper(Str::random(8))),
+                            'transaction_id'    => $paymentId,
                             'payment_status'    => 'paid',
                             'notes'             => "Automated webhook capture for Invoice #{$invoice->invoice_number}",
                         ]);
@@ -846,72 +847,21 @@ class TuitionPaymentController extends Controller
     }
 
     /**
-     * Send 1st Payment Reminder via MSG91 WhatsApp (Template: monthly_payment_reminder_first_reminder)
+     * Send 1st Payment Reminder via MSG91 WhatsApp (Scheduled 5th of the month)
      */
     public function sendFirstReminderWhatsApp($id, Request $request, TuitionBillingService $billingService, RazorpayService $razorpayService, Msg91WhatsAppService $whatsAppService)
     {
         $student = StudentDetail::findOrFail($id);
         $month = $request->input('month', date('F Y'));
-        $billingData = $billingService->calculateStudentBilling($student, $month);
 
-        $invoice = TuitionInvoice::with('items')->where('student_detail_id', $student->id)->where('billing_month', $month)->first();
+        $result = $billingService->generateOrUpdateInvoice($student, $month, [
+            'create_razorpay_link' => true,
+            'razorpay_service'     => $razorpayService,
+        ]);
 
-        // Ensure invoice and payment URL exist
+        $invoice = $result['invoice'];
         if (!$invoice || empty($invoice->payment_url)) {
-            $invoiceNumber = TuitionInvoice::generateInvoiceNumber($month, $student->id);
-            $invoice = TuitionInvoice::updateOrCreate(
-                ['student_detail_id' => $student->id, 'billing_month' => $month],
-                [
-                    'invoice_number' => $invoiceNumber,
-                    'due_date'       => $billingData['due_date'],
-                    'total_hours'    => $billingData['total_hours'],
-                    'total_amount'   => $billingData['total_payable'],
-                    'paid_amount'    => $billingData['total_paid'],
-                    'balance_amount' => $billingData['remaining_due'],
-                    'status'         => $billingData['payment_status'],
-                ]
-            );
-
-            // Populate items
-            $invoice->items()->delete();
-            foreach ($billingData['courses'] as $course) {
-                $invoice->items()->create([
-                    'tuition_subject_id' => $course['subject_id'],
-                    'batch_id'           => $course['batch']?->id,
-                    'course_name'        => $course['subject_name'],
-                    'course_type'        => $course['is_individual'] ? 'individual' : 'batch',
-                    'joined_date'        => $course['joined_date'],
-                    'billed_classes'     => $course['billed_classes'],
-                    'billed_hours'       => $course['billed_hours'],
-                    'hourly_rate'        => $course['hourly_rate'],
-                    'subtotal'           => $course['amount'],
-                ]);
-            }
-
-            $dueAmount = $billingData['remaining_due'] > 0 ? $billingData['remaining_due'] : $billingData['total_payable'];
-            if ($dueAmount > 0) {
-                $linkResult = $razorpayService->createPaymentLink(
-                    $dueAmount,
-                    "Radicle Study Tuition Fee - {$month} - {$student->student_name}",
-                    [
-                        'name'    => $student->student_name,
-                        'contact' => $student->phone_number,
-                        'email'   => $student->email,
-                    ],
-                    $invoice->invoice_number,
-                    ['student_id' => (string) $student->id, 'billing_month' => $month],
-                    route('payment.razorpay.callback')
-                );
-
-                if ($linkResult['success']) {
-                    $invoice->update([
-                        'razorpay_link_id' => $linkResult['id'],
-                        'payment_url'      => $linkResult['short_url'],
-                    ]);
-                } else {
-                    return back()->with('error', 'Failed to generate Razorpay Link: ' . ($linkResult['error'] ?? 'Check keys'));
-                }
-            }
+            return back()->with('error', 'Failed to generate Razorpay Link: ' . ($result['error'] ?? 'Check keys'));
         }
 
         $res = $whatsAppService->sendMonthlyFirstReminder($student, $invoice);
@@ -925,7 +875,7 @@ class TuitionPaymentController extends Controller
     }
 
     /**
-     * Send 2nd Payment Reminder via MSG91 WhatsApp (Template: monthly_payment_reminder_second_reminder)
+     * Send 2nd Payment Reminder via MSG91 WhatsApp (Scheduled 10th of the month)
      */
     public function sendSecondReminderWhatsApp($id, Request $request, Msg91WhatsAppService $whatsAppService)
     {
@@ -945,6 +895,32 @@ class TuitionPaymentController extends Controller
         }
 
         return back()->with('error', 'Failed to send WhatsApp 2nd reminder: ' . json_encode($res['error'] ?? 'Unknown error'));
+    }
+
+    /**
+     * Send Final Payment Reminder via MSG91 WhatsApp (Scheduled 12th of the month)
+     */
+    public function sendFinalReminderWhatsApp($id, Request $request, Msg91WhatsAppService $whatsAppService)
+    {
+        $student = StudentDetail::findOrFail($id);
+        $month = $request->input('month', date('F Y'));
+        $invoice = TuitionInvoice::with('items')->where('student_detail_id', $student->id)->where('billing_month', $month)->first();
+
+        if (!$invoice || empty($invoice->payment_url)) {
+            return back()->with('error', 'Invoice or Razorpay payment link not found for ' . $month . '. Please generate invoice first.');
+        }
+
+        $res = $whatsAppService->sendMonthlyFinalReminder($student, $invoice);
+
+        if ($res['success']) {
+            $invoice->update([
+                'final_reminder_sent_at' => now(),
+                'final_reminder_notes'   => 'Final reminder dispatched manually on ' . now()->format('d M Y H:i'),
+            ]);
+            return back()->with('success', "Final Payment Reminder sent successfully to {$student->student_name} via MSG91 WhatsApp!");
+        }
+
+        return back()->with('error', 'Failed to send WhatsApp final reminder: ' . json_encode($res['error'] ?? 'Unknown error'));
     }
 
     /**
@@ -1001,42 +977,11 @@ class TuitionPaymentController extends Controller
             return $invoice;
         }
 
-        // Auto-generate invoice if missing (e.g. historical payment recorded or enrolled courses)
-        $billingService = app(TuitionBillingService::class);
-        $billingData = $billingService->calculateStudentBilling($student, $month);
-
-        if ($billingData['total_payable'] <= 0 && $billingData['total_paid'] <= 0 && empty($billingData['courses'])) {
-            return null;
-        }
-
-        $invoiceNumber = TuitionInvoice::generateInvoiceNumber($month, $student->id);
-        $invoice = TuitionInvoice::create([
-            'student_detail_id' => $student->id,
-            'billing_month'     => $month,
-            'invoice_number'    => $invoiceNumber,
-            'due_date'          => $billingData['due_date'],
-            'total_hours'       => $billingData['total_hours'],
-            'total_amount'      => $billingData['total_payable'],
-            'paid_amount'       => $billingData['total_paid'],
-            'balance_amount'    => $billingData['remaining_due'],
-            'status'            => $billingData['payment_status'],
+        $result = app(TuitionBillingService::class)->generateOrUpdateInvoice($student, $month, [
+            'create_razorpay_link' => false,
         ]);
 
-        foreach ($billingData['courses'] as $course) {
-            $invoice->items()->create([
-                'tuition_subject_id' => $course['subject_id'] ?? null,
-                'batch_id'           => $course['batch_id'] ?? null,
-                'course_name'        => $course['course_name'] ?? 'Tuition Class',
-                'course_type'        => $course['course_type'] ?? 'individual',
-                'joined_date'        => $course['effective_start'] ?? null,
-                'billed_classes'     => $course['billed_classes'] ?? 0,
-                'billed_hours'       => $course['billed_hours'] ?? 0.00,
-                'hourly_rate'        => $course['hourly_rate'] ?? 0.00,
-                'subtotal'           => $course['amount'] ?? 0.00,
-            ]);
-        }
-
-        return $invoice->fresh('items');
+        return $result['invoice'];
     }
 
     /**

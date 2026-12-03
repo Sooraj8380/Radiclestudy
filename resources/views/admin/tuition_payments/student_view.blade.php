@@ -140,7 +140,7 @@
 
             <div class="d-flex align-items-center gap-2">
                 <span class="text-muted fs-12">
-                    <i class="ti ti-info-circle me-1"></i>Hourly fee calculated from joined date to month last date ({{ $billingData['due_date_formatted'] }}).
+                    <i class="ti ti-info-circle me-1"></i>Regular fees prorated from joined date; previous month's extra hours billed separately. Due: {{ $billingData['due_date_formatted'] }}.
                 </span>
             </div>
         </div>
@@ -199,10 +199,24 @@
                         <strong class="text-danger fw-bold"><i class="ti ti-calendar me-1"></i>{{ $billingData['due_date_formatted'] }}</strong>
                     </div>
 
-                    <div class="d-flex align-items-center justify-content-between fs-13 text-muted">
+                    <div class="d-flex align-items-center justify-content-between fs-13 mb-1.5 text-muted">
                         <span>Invoice Reference Number:</span>
                         <strong class="text-dark">{{ $invoice->invoice_number ?? ('INV-' . date('Ym', strtotime($selectedMonth)) . '-' . str_pad($student->id, 4, '0', STR_PAD_LEFT)) }}</strong>
                     </div>
+
+                    @if($invoice)
+                        <div class="mt-2 pt-2 border-top d-flex flex-wrap gap-1.5 fs-11">
+                            <span class="badge {{ $invoice->first_reminder_sent_at ? 'bg-info-subtle text-info border border-info-subtle' : 'bg-light text-muted border' }}">
+                                1st (5th): {{ $invoice->first_reminder_sent_at ? $invoice->first_reminder_sent_at->format('d M') : 'Pending' }}
+                            </span>
+                            <span class="badge {{ $invoice->second_reminder_sent_at ? 'bg-warning-subtle text-warning border border-warning-subtle' : 'bg-light text-muted border' }}">
+                                2nd (10th): {{ $invoice->second_reminder_sent_at ? $invoice->second_reminder_sent_at->format('d M') : 'Pending' }}
+                            </span>
+                            <span class="badge {{ $invoice->final_reminder_sent_at ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-light text-muted border' }}">
+                                Final (12th): {{ $invoice->final_reminder_sent_at ? $invoice->final_reminder_sent_at->format('d M') : 'Pending' }}
+                            </span>
+                        </div>
+                    @endif
                 </div>
 
                 <!-- Col 2: Branded Invoice Link & Razorpay Gateway -->
@@ -292,11 +306,11 @@
                             <a href="{{ route('admin.payments.invoice.view', ['id' => $student->id, 'month' => $selectedMonth]) }}" target="_blank" class="btn btn-outline-secondary btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5">
                                 <i class="ti ti-file-text fs-18"></i> View Invoice
                             </a>
-                            <!-- Send 1st Reminder (Scheduled 6th of month) -->
+                            <!-- Send 1st Reminder (Scheduled 5th of month) -->
                             <form action="{{ route('admin.payments.send_first_reminder', $student->id) }}" method="POST" class="d-inline">
                                 @csrf
                                 <input type="hidden" name="month" value="{{ $selectedMonth }}">
-                                <button type="submit" class="btn btn-info text-white btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" title="Dispatch 1st monthly payment reminder via MSG91 WhatsApp (Auto-scheduled on 6th)">
+                                <button type="submit" class="btn btn-info text-white btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" title="Dispatch 1st monthly payment reminder via MSG91 WhatsApp (Auto-scheduled on 5th)">
                                     <i class="ti ti-bell-ringing fs-18"></i> Send 1st Reminder
                                 </button>
                             </form>
@@ -307,6 +321,15 @@
                                 <input type="hidden" name="month" value="{{ $selectedMonth }}">
                                 <button type="submit" class="btn btn-warning text-dark btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" title="Dispatch 2nd monthly payment reminder via MSG91 WhatsApp (Auto-scheduled on 10th)">
                                     <i class="ti ti-alert-triangle fs-18"></i> Send 2nd Reminder
+                                </button>
+                            </form>
+
+                            <!-- Send Final Reminder (Scheduled 12th of month) -->
+                            <form action="{{ route('admin.payments.send_final_reminder', $student->id) }}" method="POST" class="d-inline">
+                                @csrf
+                                <input type="hidden" name="month" value="{{ $selectedMonth }}">
+                                <button type="submit" class="btn btn-danger btn-md fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" title="Dispatch Final monthly payment reminder via MSG91 WhatsApp (Auto-scheduled on 12th)">
+                                    <i class="ti ti-urgent fs-18"></i> Send Final Reminder
                                 </button>
                             </form>
 
@@ -458,6 +481,42 @@
                         @endforelse
                     </tbody>
                     <tfoot class="table-light border-top">
+                        @if(!empty($billingData['previous_extra_hours']))
+                            <tr class="bg-warning-subtle">
+                                <td colspan="9" class="ps-4 py-2 fw-bold text-dark fs-13">
+                                    <i class="ti ti-clock-plus text-warning me-1"></i> Previous Month Extra Hours (Carried Forward Separately)
+                                </td>
+                            </tr>
+                            @foreach($billingData['previous_extra_hours'] as $ex)
+                                <tr class="table-warning">
+                                    <td class="ps-4">
+                                        <div class="fw-bold text-dark">{{ $ex['reference_month'] }} Extra Hours</div>
+                                        <small class="text-muted">{{ $ex['subject_name'] }} ({{ $ex['course_type'] }})</small>
+                                    </td>
+                                    <td colspan="3">
+                                        <span class="badge bg-warning text-dark">{{ $ex['reference_month'] }}</span>
+                                        <small class="text-muted ms-1">Separate extra-hour charges from previous month</small>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge bg-warning-subtle text-dark border border-warning fs-12 fw-bold px-2.5 py-1">
+                                            {{ $ex['billed_classes'] }} session(s)
+                                        </span>
+                                    </td>
+                                    <td class="text-center">
+                                        <strong class="text-dark fs-14">{{ number_format($ex['billed_hours'], 1) }}</strong>
+                                        <small class="text-muted fs-11">hrs</small>
+                                    </td>
+                                    <td>
+                                        <span class="fw-bold text-dark">₹{{ number_format($ex['hourly_rate'], 2) }}</span>
+                                        <small class="text-muted fs-11">/ hr</small>
+                                    </td>
+                                    <td class="text-end pe-4">
+                                        <span class="fs-15 fw-bold text-dark">₹{{ number_format($ex['amount'], 2) }}</span>
+                                    </td>
+                                    <td></td>
+                                </tr>
+                            @endforeach
+                        @endif
                         <tr class="fw-bold">
                             <td colspan="4" class="ps-4 fs-14 text-dark">
                                 Total Consolidated Monthly Calculation ({{ $selectedMonth }}):

@@ -40,13 +40,13 @@ class GalleryController extends Controller
             $validated = $request->validate([
                 'type'    => 'required|in:photo,video',
                 'content' => 'required|string|max:100',
-                'file'    => 'required|image|mimes:jpeg,png,jpg,gif,webp,svg|max:10240',
+                'file'    => 'required|image|mimes:jpeg,png,jpg,gif,webp|max:10240',
             ], [
                 'content.required' => 'Photo content is required.',
                 'content.max'      => 'Content cannot exceed 100 characters.',
                 'file.required'    => 'Please select an image file to upload.',
                 'file.image'       => 'The file must be a valid image.',
-                'file.mimes'       => 'Allowed image formats: jpeg, png, jpg, gif, webp, svg.',
+                'file.mimes'       => 'Allowed image formats: jpeg, png, jpg, gif, webp.',
                 'file.max'         => 'Image size must not exceed 10MB.',
             ]);
 
@@ -57,7 +57,8 @@ class GalleryController extends Controller
                 File::makeDirectory($uploadDir, 0755, true, true);
             }
 
-            $filename = 'photo_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+            $ext = strtolower($file->extension() ?: 'jpg');
+            $filename = 'photo_' . time() . '_' . uniqid() . '.' . $ext;
             $file->move($uploadDir, $filename);
 
             Gallery::create([
@@ -91,7 +92,8 @@ class GalleryController extends Controller
                 File::makeDirectory($uploadDir, 0755, true, true);
             }
 
-            $filename = 'video_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+            $ext = strtolower($file->extension() ?: 'mp4');
+            $filename = 'video_' . time() . '_' . uniqid() . '.' . $ext;
             $file->move($uploadDir, $filename);
 
             Gallery::create([
@@ -116,12 +118,12 @@ class GalleryController extends Controller
         if ($gallery->type === 'photo') {
             $validated = $request->validate([
                 'content' => 'required|string|max:100',
-                'file'    => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,svg|max:10240',
+                'file'    => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:10240',
             ], [
                 'content.required' => 'Content is required.',
                 'content.max'      => 'Content cannot exceed 100 characters.',
                 'file.image'       => 'The file must be a valid image.',
-                'file.mimes'       => 'Allowed image formats: jpeg, png, jpg, gif, webp, svg.',
+                'file.mimes'       => 'Allowed image formats: jpeg, png, jpg, gif, webp.',
                 'file.max'         => 'Image size must not exceed 10MB.',
             ]);
 
@@ -138,7 +140,8 @@ class GalleryController extends Controller
                 if (!File::exists($uploadDir)) {
                     File::makeDirectory($uploadDir, 0755, true, true);
                 }
-                $filename = 'photo_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                $ext = strtolower($file->extension() ?: 'jpg');
+                $filename = 'photo_' . time() . '_' . uniqid() . '.' . $ext;
                 $file->move($uploadDir, $filename);
                 $filePath = 'uploads/gallery/photos/' . $filename;
             }
@@ -177,7 +180,8 @@ class GalleryController extends Controller
                 if (!File::exists($uploadDir)) {
                     File::makeDirectory($uploadDir, 0755, true, true);
                 }
-                $filename = 'video_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                $ext = strtolower($file->extension() ?: 'mp4');
+                $filename = 'video_' . time() . '_' . uniqid() . '.' . $ext;
                 $file->move($uploadDir, $filename);
                 $filePath = 'uploads/gallery/videos/' . $filename;
             }

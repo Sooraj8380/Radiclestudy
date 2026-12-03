@@ -26,10 +26,6 @@ class ApplicationController extends Controller
             $enquiry = Enquiry::where('token', $request->input('token'))->first();
         } elseif ($request->filled('ref')) {
             $enquiry = Enquiry::where('token', $request->input('ref'))->first();
-        } elseif ($request->filled('enquiry_id')) {
-            $enquiry = Enquiry::find($request->input('enquiry_id'));
-        } elseif ($request->filled('enquiry_code')) {
-            $enquiry = Enquiry::where('enquiry_code', $request->input('enquiry_code'))->first();
         }
 
         return view('user.application.application', compact('curriculums', 'grades', 'subjects', 'enquiry'));
@@ -48,7 +44,7 @@ class ApplicationController extends Controller
             $request->merge(['secondary_phone' => $cleanSec]);
         }
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'enquiry_id'        => 'nullable|exists:enquiries,id',
             'enquiry_token'     => 'nullable|string',
             'student_name'      => 'required|string|max:80',
@@ -73,7 +69,7 @@ class ApplicationController extends Controller
             'secondary_name'    => 'nullable|string|max:80',
             'secondary_phone'   => 'nullable|string|max:15',
             'terms'             => 'accepted',
-        ], [
+        ], Application::subjectHoursValidationRules($request->input('subjects'))), array_merge([
             'student_name.required'        => 'Student name is required.',
             'student_name.max'             => 'Student name cannot exceed 80 characters.',
             'student_type.required'        => 'Please select student status.',
@@ -95,11 +91,13 @@ class ApplicationController extends Controller
             'grade.required'              => 'Please select a grade.',
             'subjects.required'           => 'Please select at least one subject.',
             'terms.accepted'               => 'You must agree to the terms and privacy policy.',
-        ]);
+        ], Application::subjectHoursValidationMessages()));
 
         $subjectsString = is_array($validated['subjects'])
             ? implode(', ', $validated['subjects'])
             : $validated['subjects'];
+
+        $subjectHours = Application::normalizeSubjectHours($validated['subjects'], $validated['subject_hours'] ?? []);
 
         $applicationCode = Application::generateApplicationCode();
 
@@ -114,8 +112,8 @@ class ApplicationController extends Controller
             }
         }
 
-        $enquiryId = $validated['enquiry_id'] ?? null;
-        if (empty($enquiryId) && !empty($validated['enquiry_token'])) {
+        $enquiryId = null;
+        if (!empty($validated['enquiry_token'])) {
             $enquiryFromToken = Enquiry::where('token', $validated['enquiry_token'])->first();
             if ($enquiryFromToken) {
                 $enquiryId = $enquiryFromToken->id;
@@ -135,6 +133,7 @@ class ApplicationController extends Controller
             'curriculum'        => $validated['curriculum'],
             'grade'             => $validated['grade'],
             'subjects'          => $subjectsString,
+            'subject_hours'     => $subjectHours,
             'location'          => $validated['location'],
             'country'           => $validated['country'] ?? null,
             'timezone'          => $validated['timezone'] ?? null,

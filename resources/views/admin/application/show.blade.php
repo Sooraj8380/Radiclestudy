@@ -54,6 +54,7 @@
                 'curriculum'     => $tuitionEntry->curriculum ?? $application->curriculum,
                 'grade'          => $tuitionEntry->grade ?? $application->grade,
                 'course_type'    => $tuitionEntry->course_type ?? ($application->course_type ?? 'Standard'),
+                'monthly_hours'  => $application->getSubjectHours($trimmed),
                 'status'         => $subjStatus,
                 'is_converted'   => $isConverted,
                 'tuition_record' => $tuitionEntry,
@@ -80,6 +81,7 @@
                     'curriculum'     => $ts->curriculum ?? $application->curriculum,
                     'grade'          => $ts->grade ?? $application->grade,
                     'course_type'    => $ts->course_type ?? ($application->course_type ?? 'Standard'),
+                    'monthly_hours'  => $application->getSubjectHours($trimmed),
                     'status'         => $ts->status ?? 'active',
                     'is_converted'   => true,
                     'tuition_record' => $ts,
@@ -351,9 +353,16 @@
                             <label class="text-muted fs-12 fw-semibold d-block mb-1">Subjects Selected</label>
                             @if(count($allDisplaySubjects) > 0)
                                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-1 bg-light p-2 rounded border">
-                                    <span class="badge bg-primary text-white fw-bold px-2 py-1 fs-12">
-                                        <i class="ti ti-books me-1"></i>{{ count($allDisplaySubjects) }} {{ Str::plural('Subject', count($allDisplaySubjects)) }}
-                                    </span>
+                                    <div class="d-flex align-items-center flex-wrap gap-1">
+                                        <span class="badge bg-primary text-white fw-bold px-2 py-1 fs-12">
+                                            <i class="ti ti-books me-1"></i>{{ count($allDisplaySubjects) }} {{ Str::plural('Subject', count($allDisplaySubjects)) }}
+                                        </span>
+                                        @if($application->total_monthly_hours > 0)
+                                            <span class="badge bg-info-subtle text-info border border-info-subtle fw-bold px-2 py-1 fs-12">
+                                                <i class="ti ti-clock-hour-4 me-1"></i>{{ $application->total_monthly_hours }} Hrs / Month
+                                            </span>
+                                        @endif
+                                    </div>
                                     <a href="#applied-subjects-table" class="btn btn-sm btn-link text-primary text-decoration-none fw-semibold fs-12 p-0">
                                         View Table <i class="ti ti-arrow-down fs-12"></i>
                                     </a>
@@ -464,10 +473,15 @@
                         </h5>
                         <p class="text-muted fs-12 mb-0 mt-1">Table breakdown of all subjects requested in this admission application.</p>
                     </div>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
                         <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-12 px-3 py-1 fw-bold">
                             {{ count($allDisplaySubjects) }} {{ Str::plural('Subject', count($allDisplaySubjects)) }}
                         </span>
+                        @if($application->total_monthly_hours > 0)
+                            <span class="badge bg-info-subtle text-info border border-info-subtle fs-12 px-3 py-1 fw-bold">
+                                <i class="ti ti-clock-hour-4 me-1"></i>{{ $application->total_monthly_hours }} Hrs / Month Total
+                            </span>
+                        @endif
                         @php
                             $convertedCount = 0;
                             foreach($allDisplaySubjects as $s) {
@@ -493,6 +507,7 @@
                                 <th class="ps-3" style="width: 45px;">#</th>
                                 <th>Subject Details</th>
                                 <th>Course Option</th>
+                                <th style="min-width: 135px;">Monthly Hours</th>
                                 <th style="min-width: 175px;">Subject Status</th>
                                 <th class="text-end" style="min-width: 110px;">Hourly Fee</th>
                                 <th class="text-end pe-3" style="min-width: 165px;">Action</th>
@@ -552,6 +567,15 @@
                                         </span>
                                     </td>
                                     <td>
+                                        @if(!empty($item['monthly_hours']))
+                                            <span class="badge bg-info-subtle text-info border border-info-subtle fs-12 px-2 py-1 fw-semibold">
+                                                <i class="ti ti-clock-hour-4 me-1"></i>{{ $item['monthly_hours'] }} hrs / month
+                                            </span>
+                                        @else
+                                            <span class="text-muted fs-12 fst-italic">—</span>
+                                        @endif
+                                    </td>
+                                    <td>
                                         <form action="{{ route('admin.application.subject_status', $application->id) }}" method="POST" class="d-flex align-items-center gap-1">
                                             @csrf
                                             @method('PATCH')
@@ -607,7 +631,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="6" class="text-center py-4 text-muted">
+                                    <td colspan="7" class="text-center py-4 text-muted">
                                         <i class="ti ti-book-off fs-24 d-block mb-1 text-secondary"></i>
                                         No subjects specified in this application.
                                     </td>
@@ -617,8 +641,13 @@
                         @if(count($allDisplaySubjects) > 0)
                             <tfoot class="table-light border-top">
                                 <tr>
-                                    <td colspan="4" class="ps-3 text-muted fs-12 fw-semibold">
+                                    <td colspan="5" class="ps-3 text-muted fs-12 fw-semibold">
                                         Total Subjects: <strong>{{ count($allDisplaySubjects) }}</strong>
+                                        @if($application->total_monthly_hours > 0)
+                                            <span class="ms-2">
+                                                &bull; Total Monthly Hours: <strong class="text-info">{{ $application->total_monthly_hours }} hrs / month</strong>
+                                            </span>
+                                        @endif
                                         @if($application->status === 'joined' && $application->studentDetail)
                                             <span class="ms-2">
                                                 &bull; Student Enrollment #:

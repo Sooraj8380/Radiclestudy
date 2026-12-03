@@ -150,7 +150,7 @@ class NoteController extends Controller
         if ($request->hasFile('file')) {
             $file = $request->file('file');
             $fileName = $file->getClientOriginalName();
-            $fileExt = strtolower($file->getClientOriginalExtension());
+            $fileExt = strtolower($file->extension() ?: $file->getClientOriginalExtension());
             $bytes = $file->getSize();
             $fileSize = $this->formatBytes($bytes);
 
@@ -244,7 +244,7 @@ class NoteController extends Controller
 
             $file = $request->file('file');
             $fileName = $file->getClientOriginalName();
-            $fileExt = strtolower($file->getClientOriginalExtension());
+            $fileExt = strtolower($file->extension() ?: $file->getClientOriginalExtension());
             $bytes = $file->getSize();
 
             $uploadDir = public_path("uploads/notes/{$validated['curriculum_id']}/{$validated['grade_id']}");

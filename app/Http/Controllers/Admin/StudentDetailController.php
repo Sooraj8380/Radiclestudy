@@ -11,6 +11,7 @@ use App\Models\TuitionPayment;
 use App\Models\Application;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use App\Services\Msg91EmailService;
 
@@ -307,8 +308,25 @@ class StudentDetailController extends Controller
         if (!$student && !$previousApp) {
             return response()->json([
                 'success' => false,
-                'message' => 'No student found with enrollment number "' . $rawNumber . '".',
+                'message' => 'No student found with that enrollment number.',
             ], 404);
+        }
+
+        $user = Auth::user();
+        $isAdmin = $user && $user->isAdmin();
+        $isOwningStudent = $user && $user->isStudent() && $student && (
+            $student->studentAuth?->user_id === $user->id
+            || strcasecmp((string) $student->email, (string) $user->email) === 0
+        );
+
+        // Public/unauthenticated requests receive only verification status without PII
+        if (!$isAdmin && !$isOwningStudent) {
+            return response()->json([
+                'success'  => true,
+                'verified' => true,
+                'message'  => 'Enrollment number verified. Please complete your details below.',
+                'student'  => null,
+            ]);
         }
 
         $dobFormatted = '';

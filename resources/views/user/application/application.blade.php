@@ -105,6 +105,62 @@
             background: #cbd5e1;
             border-radius: 4px;
         }
+        .subject-hours-block {
+            background: #F6FBF7;
+            border: 1px solid #C8E2D0;
+            border-radius: 12px;
+            padding: 18px 20px;
+            margin-bottom: 20px;
+        }
+        .subject-hours-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+        .subject-hours-heading {
+            font-family: 'Plus Jakarta Sans', var(--font-main, sans-serif);
+            font-size: 15px;
+            font-weight: 700;
+            color: #0B5D36;
+        }
+        .subject-hours-total-pill {
+            background: #0B5D36;
+            color: #FFFFFF;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 5px 12px;
+            border-radius: 999px;
+        }
+        .subject-hours-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+        }
+        .subject-hours-card {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .subject-hours-label {
+            font-family: 'Inter', var(--font-main, sans-serif);
+            font-size: 13px;
+            font-weight: 600;
+            color: #1D2939;
+        }
+        @media (max-width: 992px) {
+            .subject-hours-grid {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 14px;
+            }
+        }
+        @media (max-width: 640px) {
+            .subject-hours-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 
@@ -331,6 +387,15 @@
                                     @endforeach
                                 </div>
                             </div>
+                        </div>
+
+                        <!-- Dynamic Per-Subject Monthly Hours Selection -->
+                        <div id="userSubjectHoursSection" class="subject-hours-block" style="display: none;">
+                            <div class="subject-hours-header">
+                                <span class="subject-hours-heading">Monthly Hours per Selected Subject <span style="color: #d92d20;">*</span></span>
+                                <span id="userSubjectHoursTotal" class="subject-hours-total-pill">Total: 0 Hrs / Month</span>
+                            </div>
+                            <div id="userSubjectHoursGrid" class="subject-hours-grid"></div>
                         </div>
 
                         <!-- Row 5: Location, Country & Time Zone -->
@@ -622,7 +687,12 @@
                         if (data.success && data.student) {
                             const s = data.student;
                             if (feedbackEl) {
-                                feedbackEl.innerHTML = `<span style="color: #0f5132; font-weight: 600;">&#10004; Student found: <strong>${s.student_name}</strong> (Details autofilled)</span>`;
+                                feedbackEl.textContent = '';
+                                const span = document.createElement('span');
+                                span.style.color = '#0f5132';
+                                span.style.fontWeight = '600';
+                                span.textContent = '\u2714 Student found: ' + (s.student_name || '') + ' (Details autofilled)';
+                                feedbackEl.appendChild(span);
                             }
 
                             // Fill ONLY Student Basic Details (not subjects, curriculum, or grade)
@@ -661,9 +731,22 @@
                             if (dobEl && dobEl.value && (!ageEl || !ageEl.value)) {
                                 calculateAgeFromDob(dobEl.value);
                             }
+                        } else if (data.success && data.verified) {
+                            if (feedbackEl) {
+                                feedbackEl.textContent = '';
+                                const span = document.createElement('span');
+                                span.style.color = '#0f5132';
+                                span.style.fontWeight = '600';
+                                span.textContent = '\u2714 ' + (data.message || 'Enrollment number verified. Please complete your details below.');
+                                feedbackEl.appendChild(span);
+                            }
                         } else {
                             if (feedbackEl) {
-                                feedbackEl.innerHTML = `<span style="color: #856404;">${data.message || 'No existing student record found.'}</span>`;
+                                feedbackEl.textContent = '';
+                                const span = document.createElement('span');
+                                span.style.color = '#856404';
+                                span.textContent = data.message || 'No existing student record found.';
+                                feedbackEl.appendChild(span);
                             }
                         }
                     })
@@ -819,6 +902,15 @@
         @endphp
 
         if (window.RadicleCascading) {
+            const syncUserSubjectHours = RadicleCascading.initSubjectHoursSync({
+                sectionSelector: '#userSubjectHoursSection',
+                gridSelector: '#userSubjectHoursGrid',
+                totalBadgeSelector: '#userSubjectHoursTotal',
+                hourOptions: @json(\App\Models\Application::MONTHLY_HOUR_OPTIONS),
+                initialHours: @json(old('subject_hours', [])),
+                variant: 'user'
+            });
+
             RadicleCascading.initMultiselectChain({
                 curriculumSelect: '#applicationCurriculum',
                 gradeSelect: '#applicationGrade',
@@ -831,7 +923,8 @@
                 gradesUrl: "{{ route('api.cascading.grades') }}",
                 subjectsUrl: "{{ route('api.cascading.subjects') }}",
                 initialGrade: @json(old('grade', $enquiry->grade ?? '')),
-                initialSubjects: @json($initialAppSubjects)
+                initialSubjects: @json($initialAppSubjects),
+                onSelectionChanged: syncUserSubjectHours
             });
         }
     </script>

@@ -303,6 +303,8 @@
                                 <div class="invalid-feedback d-block">{{ $message }}</div>
                             @enderror
                         </div>
+
+                        @include('admin.application.partials.subject_hours_section')
                     </div>
                 </div>
 
@@ -734,6 +736,15 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         @endphp
 
+        const syncAdminSubjectHours = RadicleCascading.initSubjectHoursSync({
+            sectionSelector: '#adminSubjectHoursSection',
+            gridSelector: '#adminSubjectHoursGrid',
+            totalBadgeSelector: '#adminSubjectHoursTotal',
+            hourOptions: @json(\App\Models\Application::MONTHLY_HOUR_OPTIONS),
+            initialHours: @json(old('subject_hours', [])),
+            variant: 'admin'
+        });
+
         // Initialize Cascading: Curriculum -> Grade -> Subjects
         RadicleCascading.initMultiselectChain({
             curriculumSelect: '#curriculum',
@@ -748,7 +759,8 @@ document.addEventListener('DOMContentLoaded', function () {
             subjectsUrl: "{{ route('api.cascading.subjects') }}",
             initialCurriculum: @json($initialCurriculum),
             initialGrade: @json($initialGrade),
-            initialSubjects: @json($initialSubjects)
+            initialSubjects: @json($initialSubjects),
+            onSelectionChanged: syncAdminSubjectHours
         });
     }
 

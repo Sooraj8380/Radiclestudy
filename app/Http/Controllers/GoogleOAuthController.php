@@ -33,17 +33,34 @@ class GoogleOAuthController extends Controller
      */
     public function redirectToGoogle(Request $request)
     {
+        $user = Auth::user();
+        if (!$user || !in_array($user->usertype, ['admin', 'faculty'], true)) {
+            abort(403, 'Unauthorized access.');
+        }
+
         $source = $request->query('source', 'settings');
+        if (!in_array($source, ['settings', 'meetings'], true)) {
+            $source = 'settings';
+        }
+
+        $fallback = ($user->usertype === 'faculty')
+            ? 'faculty.meetings.index'
+            : (($source === 'meetings') ? 'admin.meetings.index' : 'admin.settings.google');
 
         if (!GoogleCalendarService::isConfigured()) {
-            $fallback = ($source === 'meetings') ? 'admin.meetings.index' : 'admin.settings.google';
             return redirect()->route($fallback)->with(
                 'error',
                 'Google Client ID and Client Secret are not configured yet. Please configure them below.'
             );
         }
 
-        $authUrl = $this->calendarService->getAuthUrl($source);
+        $oauthNonce = bin2hex(random_bytes(16));
+        session([
+            'google_oauth_state'  => $oauthNonce,
+            'google_oauth_source' => $source,
+        ]);
+
+        $authUrl = $this->calendarService->getAuthUrl($oauthNonce);
 
         return redirect()->away($authUrl);
     }
@@ -53,8 +70,25 @@ class GoogleOAuthController extends Controller
      */
     public function handleCallback(Request $request)
     {
-        $state = $request->query('state', 'settings');
-        $fallbackRoute = ($state === 'meetings') ? 'admin.meetings.index' : 'admin.settings.google';
+        $user = Auth::user();
+        if (!$user || !in_array($user->usertype, ['admin', 'faculty'], true)) {
+            abort(403, 'Unauthorized access.');
+        }
+
+        $expectedNonce = (string) session()->pull('google_oauth_state', '');
+        $source = (string) session()->pull('google_oauth_source', 'settings');
+        $returnedState = (string) $request->query('state', '');
+
+        $fallbackRoute = ($user->usertype === 'faculty')
+            ? 'faculty.meetings.index'
+            : (($source === 'meetings') ? 'admin.meetings.index' : 'admin.settings.google');
+
+        if (empty($expectedNonce) || empty($returnedState) || !hash_equals($expectedNonce, $returnedState)) {
+            return redirect()->route($fallbackRoute)->with(
+                'error',
+                'Invalid or expired OAuth state parameter. Please try connecting again.'
+            );
+        }
 
         if ($request->has('error')) {
             $error = $request->query('error');
@@ -79,11 +113,10 @@ class GoogleOAuthController extends Controller
         }
 
         $account = $result['account'];
-        $user = Auth::user();
 
-        if ($user && $user->usertype === 'faculty') {
+        if ($user->usertype === 'faculty') {
             $targetRoute = 'faculty.meetings.index';
-        } elseif ($state === 'meetings') {
+        } elseif ($source === 'meetings') {
             $targetRoute = 'admin.meetings.index';
         } else {
             $targetRoute = 'admin.settings.google';
@@ -96,23 +129,33 @@ class GoogleOAuthController extends Controller
     }
 
     /**
-     * Disconnect Google Account.
+     * Disconnect Google Account (Admin only).
      */
     public function disconnect(Request $request)
     {
+        $user = Auth::user();
+        if (!$user || !$user->isAdmin()) {
+            abort(403, 'Unauthorized access.');
+        }
+
         GoogleAccount::truncate();
 
         return back()->with('success', 'Google Account disconnected successfully.');
     }
 
     /**
-     * Save Google API Credentials to .env file.
+     * Save Google API Credentials to .env file (Admin only).
      */
     public function saveCredentials(Request $request)
     {
+        $user = Auth::user();
+        if (!$user || !$user->isAdmin()) {
+            abort(403, 'Unauthorized access.');
+        }
+
         $request->validate([
-            'google_client_id'     => ['required', 'string'],
-            'google_client_secret' => ['required', 'string'],
+            'google_client_id'     => ['required', 'string', 'max:255', 'regex:/^[A-Za-z0-9._-]+$/'],
+            'google_client_secret' => ['required', 'string', 'max:255', 'regex:/^[A-Za-z0-9._-]+$/'],
         ]);
 
         $clientId = trim($request->input('google_client_id'));
@@ -140,11 +183,13 @@ class GoogleOAuthController extends Controller
         $content = File::get($envPath);
 
         foreach ($data as $key => $val) {
+            // Strip newlines, quotes, and dollar signs to prevent .env injection / variable expansion
+            $safeVal = str_replace(["\r", "\n", '"', "'", '$'], '', (string) $val);
             $pattern = "/^{$key}=.*/m";
             if (preg_match($pattern, $content)) {
-                $content = preg_replace($pattern, "{$key}=\"{$val}\"", $content);
+                $content = preg_replace($pattern, "{$key}=\"{$safeVal}\"", $content);
             } else {
-                $content .= "\n{$key}=\"{$val}\"";
+                $content .= "\n{$key}=\"{$safeVal}\"";
             }
         }
 

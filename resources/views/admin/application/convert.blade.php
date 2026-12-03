@@ -915,6 +915,11 @@
     color: #15803d !important;
     font-weight: 600;
 }
+.slot-demo-notice {
+    background-color: #f0fdf4 !important;
+    border: 1.5px dashed #f59e0b !important;
+    box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.15);
+}
 .slot-faculty-unavailable {
     background-color: #f8fafc !important;
     border: 1px dashed #cbd5e1 !important;
@@ -1144,6 +1149,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     return;
                 }
 
+                if (!confirmOneTimeDemoNotice(idx, day, slot)) {
+                    return;
+                }
+
                 // Check student commitment conflict
                 if (studentScheduleData && studentScheduleData.committed_map) {
                     const studentCommitment = studentScheduleData.committed_map[day + '_' + slot];
@@ -1208,6 +1217,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 const selectedConflict = (subjectState[idx].selectedSlots || []).find(s => s.day === day && checkSlotsOverlap(s.time_slot, slot));
                 if (selectedConflict) {
                     alert('⚠️ Cannot add slot: ' + day + ' (' + slot + ') overlaps with already selected slot ' + day + ' (' + selectedConflict.time_slot + '). Each class session must be non-overlapping.');
+                    return;
+                }
+
+                if (!confirmOneTimeDemoNotice(idx, day, slot)) {
                     return;
                 }
 
@@ -1371,12 +1384,33 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
+    function confirmOneTimeDemoNotice(idx, day, slot) {
+        const isAlreadySelected = (subjectState[idx].selectedSlots || []).some(s => s.day === day && s.time_slot === slot);
+        if (isAlreadySelected) {
+            return true;
+        }
+        const demoOv = (subjectState[idx].demoOverlapMap || {})[day + '_' + slot];
+        if (!demoOv) {
+            return true;
+        }
+        const demoSummary = (demoOv.demos || [demoOv.conflicting_with]).filter(Boolean).map(d => {
+            const dt = d.demo_date ? ' on ' + d.demo_date : '';
+            return '• ' + (d.title || 'Demo') + dt + ' (' + (d.time_slot || '') + ')';
+        }).join('\n');
+        return confirm('ℹ️ One-Time Demo Class Notice:\n\n' +
+            'This tutor has an upcoming 30-min demo class on ' + day + ':\n' + demoSummary + '\n\n' +
+            'Because a demo is only for that specific date, you can still assign this permanent weekly slot (and handle or reschedule only that single date if needed).\n\n' +
+            'Do you want to select this permanent weekly slot?');
+    }
+
     function applyFacultySchedule(idx, data) {
         const occMap = data.occupied_map || {};
         const overlapMap = data.overlap_map || {};
+        const demoOverlapMap = data.demo_overlap_map || {};
         const availableSlots = Array.isArray(data.available_slots) ? data.available_slots : [];
         subjectState[idx].occupiedMap = occMap;
         subjectState[idx].overlapMap = overlapMap;
+        subjectState[idx].demoOverlapMap = demoOverlapMap;
         subjectState[idx].availableSlots = availableSlots;
 
         const table = document.getElementById('calendar_table_' + idx);
@@ -1395,6 +1429,7 @@ document.addEventListener('DOMContentLoaded', function () {
             
             const occupied = occMap[key];
             const overlap = overlapMap[key];
+            const demoOverlap = demoOverlapMap[key];
             if (occupied) {
                 if (occupied.type === 'batch') {
                     box.classList.add('slot-occupied-batch');
@@ -1414,7 +1449,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     '<span class="fs-9 d-block text-truncate text-danger-emphasis" style="max-width: 95px;">' + (overlap.conflicting_with ? overlap.conflicting_with.title : 'Conflict') + '</span>';
             } else {
                 const isAvail = availableSlots.includes(key);
-                if (isAvail) {
+                if (isAvail && demoOverlap) {
+                    const demoRef = demoOverlap.conflicting_with || {};
+                    const demoDateTag = demoRef.demo_date ? ' (' + demoRef.demo_date + ')' : '';
+                    box.classList.add('slot-faculty-available', 'slot-demo-notice');
+                    box.title = 'Available for weekly class • 1-Time ' + (demoRef.title || 'Demo') + demoDateTag + ' (' + (demoRef.time_slot || '') + ')';
+                    box.innerHTML = '<span class="slot-text text-success fw-bold"><i class="ti ti-check me-0.5"></i> Available</span>' +
+                        '<span class="fs-9 d-block text-truncate text-warning-emphasis fw-semibold" style="max-width: 95px;">1-Time ' + (demoRef.title || 'Demo') + demoDateTag + '</span>';
+                } else if (isAvail) {
                     box.classList.add('slot-faculty-available');
                     box.title = 'Tutor Available: Click to allocate ' + day + ' (' + slot + ')';
                     box.innerHTML = '<span class="slot-text text-success fw-bold"><i class="ti ti-check me-0.5"></i> Available</span>';
@@ -1437,6 +1479,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function resetCalendarToEmpty(idx) {
         subjectState[idx].occupiedMap = {};
         subjectState[idx].overlapMap = {};
+        subjectState[idx].demoOverlapMap = {};
         subjectState[idx].availableSlots = [];
         const table = document.getElementById('calendar_table_' + idx);
         if (!table) return;
@@ -1523,7 +1566,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const isSelected = state.selectedSlots.some(s => s.day === day && s.time_slot === slot);
             if (isSelected) {
-                box.classList.remove('slot-faculty-available', 'slot-faculty-unavailable', 'slot-free', 'slot-selected-overlap');
+                box.classList.remove('slot-faculty-available', 'slot-faculty-unavailable', 'slot-free', 'slot-selected-overlap', 'slot-demo-notice');
                 box.classList.add('slot-selected');
                 box.title = 'Selected: Click to remove ' + day + ' (' + slot + ')';
                 box.innerHTML = '<span class="slot-text"><i class="ti ti-check me-0.5"></i> Selected</span>' +
@@ -1534,7 +1577,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // Check if this unselected slot overlaps with ANY currently selected slot on this day
                 const conflictWithSelected = state.selectedSlots.find(s => s.day === day && checkSlotsOverlap(s.time_slot, slot));
                 if (conflictWithSelected) {
-                    box.classList.remove('slot-faculty-available', 'slot-faculty-unavailable', 'slot-free');
+                    box.classList.remove('slot-faculty-available', 'slot-faculty-unavailable', 'slot-free', 'slot-demo-notice');
                     box.classList.add('slot-selected-overlap');
                     box.title = 'Overlap Conflict: Collides with selected ' + day + ' (' + conflictWithSelected.time_slot + ')';
                     box.innerHTML = '<span class="slot-text text-danger fw-bold"><i class="ti ti-alert-triangle me-0.5"></i> Overlap</span>' +
@@ -1542,13 +1585,22 @@ document.addEventListener('DOMContentLoaded', function () {
                 } else {
                     box.classList.remove('slot-selected-overlap');
                     const isAvail = (state.availableSlots || []).includes(day + '_' + slot);
-                    if (isAvail) {
+                    const demoOverlap = (state.demoOverlapMap || {})[day + '_' + slot];
+                    if (isAvail && demoOverlap) {
+                        const demoRef = demoOverlap.conflicting_with || {};
+                        const demoDateTag = demoRef.demo_date ? ' (' + demoRef.demo_date + ')' : '';
                         box.classList.remove('slot-faculty-unavailable', 'slot-free');
+                        box.classList.add('slot-faculty-available', 'slot-demo-notice');
+                        box.title = 'Available for weekly class • 1-Time ' + (demoRef.title || 'Demo') + demoDateTag + ' (' + (demoRef.time_slot || '') + ')';
+                        box.innerHTML = '<span class="slot-text text-success fw-bold"><i class="ti ti-check me-0.5"></i> Available</span>' +
+                            '<span class="fs-9 d-block text-truncate text-warning-emphasis fw-semibold" style="max-width: 95px;">1-Time ' + (demoRef.title || 'Demo') + demoDateTag + '</span>';
+                    } else if (isAvail) {
+                        box.classList.remove('slot-faculty-unavailable', 'slot-free', 'slot-demo-notice');
                         box.classList.add('slot-faculty-available');
                         box.title = 'Tutor Available: Click to allocate ' + day + ' (' + slot + ')';
                         box.innerHTML = '<span class="slot-text text-success fw-bold"><i class="ti ti-check me-0.5"></i> Available</span>';
                     } else {
-                        box.classList.remove('slot-faculty-available', 'slot-free');
+                        box.classList.remove('slot-faculty-available', 'slot-free', 'slot-demo-notice');
                         box.classList.add('slot-faculty-unavailable');
                         box.title = 'Tutor Unavailable: ' + day + ' (' + slot + ') - Cannot be allocated';
                         box.innerHTML = '<span class="slot-text text-muted"><i class="ti ti-ban me-0.5"></i> Unavailable</span>';
