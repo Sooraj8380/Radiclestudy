@@ -86,6 +86,15 @@
 		.table .dropdown-menu.show {
 			z-index: 995 !important;
 		}
+		/* Fix Bootstrap white active text on theme's pale #FFF6EE active dropdown background */
+		.dropdown-menu .dropdown-item.active,
+		.dropdown-menu .dropdown-item.active:hover,
+		.dropdown-menu .dropdown-item.active:focus,
+		.menu-drop-user .dropdown-item:active:not(.text-danger) {
+			color: #FE9F43 !important;
+			background-color: #FFF6EE !important;
+			font-weight: 600;
+		}
 		.table-hover tbody tr:hover > td:last-child,
 		.table-hover tbody tr:hover > td.text-end:last-child,
 		.table-hover tbody tr:hover > td.sticky-action-col {
@@ -540,38 +549,16 @@
 								</div>
 							</div>
 							<div class="p-2">
+								
 								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ request()->routeIs('student.profile') ? 'active' : '' }}" href="{{ route('student.profile') }}">
-									<i class="ti ti-user-circle me-2 fs-16 text-primary"></i>My Profile
+									<i class="ti ti-user-circle me-2 fs-16 text-info"></i>My Profile
 								</a>
 								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ request()->routeIs('student.subjects') ? 'active' : '' }}" href="{{ route('student.subjects') }}">
 									<i class="ti ti-book-2 me-2 fs-16 text-info"></i>My Subjects
 								</a>
-								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ request()->routeIs('student.notes*') || request()->routeIs('student.study-materials*') ? 'active' : '' }}" href="{{ route('student.notes.index') }}">
-									<i class="ti ti-books me-2 fs-16 text-primary"></i>Study Materials
-								</a>
-								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ request()->routeIs('student.class-notes*') ? 'active' : '' }}" href="{{ route('student.class-notes.index') }}">
-									<i class="ti ti-notebook me-2 fs-16 text-warning"></i>Faculty Notes
-								</a>
-								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ (request()->routeIs('student.calendar') || request()->routeIs('student.schedule')) ? 'active' : '' }}" href="{{ route('student.calendar') }}">
-									<i class="ti ti-calendar me-2 fs-16 text-primary"></i>Calendar
-								</a>
+								
 								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ request()->routeIs('student.daily_classes*') ? 'active' : '' }}" href="{{ route('student.daily_classes.index') }}">
 									<i class="ti ti-calendar-check me-2 fs-16 text-info"></i>Today's Classes
-								</a>
-								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ request()->routeIs('student.cancelled_classes*') ? 'active' : '' }}" href="{{ route('student.cancelled_classes.index') }}">
-									<i class="ti ti-calendar-off me-2 fs-16 text-danger"></i>Cancelled Classes
-								</a>
-								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ request()->routeIs('student.attendance*') ? 'active' : '' }}" href="{{ route('student.attendance.index') }}">
-									<i class="ti ti-clipboard-check me-2 fs-16 text-success"></i>My Attendance
-								</a>
-								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ request()->routeIs('student.tuitions') ? 'active' : '' }}" href="{{ route('student.tuitions') }}">
-									<i class="ti ti-school me-2 fs-16 text-success"></i>My Tuitions
-								</a>
-								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ request()->routeIs('student.meetings*') ? 'active' : '' }}" href="{{ route('student.meetings.index') }}">
-									<i class="ti ti-video me-2 fs-16 text-success"></i>Live Classrooms (Meet)
-								</a>
-								<a class="dropdown-item py-2 rounded d-flex align-items-center {{ request()->routeIs('student.fees') ? 'active' : '' }}" href="{{ route('student.fees') }}">
-									<i class="ti ti-receipt-2 me-2 fs-16 text-warning"></i>Fee History
 								</a>
 								<hr class="my-2">
 								<a class="dropdown-item py-2 rounded text-danger d-flex align-items-center" href="{{ route('student.logout') }}" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
@@ -649,7 +636,7 @@
 										<i class="ti ti-layout-grid fs-16 me-2"></i><span>Dashboard</span>
 									</a>
 								</li>
-								<li class="{{ request()->routeIs('student.profile*') ? 'active' : '' }}">
+								<li class="{{ request()->routeIs('student.profile*') ? 'active' : '' }}" style="display:none;">
 									<a href="{{ route('student.profile') }}" class="{{ request()->routeIs('student.profile*') ? 'active' : '' }}">
 										<i class="ti ti-user-circle fs-16 me-2"></i><span>My Profile</span>
 									</a>
@@ -705,12 +692,6 @@
 										<i class="ti ti-video fs-16 me-2 text-success"></i><span>Live Classrooms (Meet)</span>
 									</a>
 								</li>
-							</ul>
-						</li>
-
-						<li class="submenu-open">
-							<h6 class="submenu-hdr">Finance</h6>
-							<ul>
 								<li class="{{ request()->routeIs('student.fees*') ? 'active' : '' }}">
 									<a href="{{ route('student.fees') }}" class="{{ request()->routeIs('student.fees*') ? 'active' : '' }}">
 										<i class="ti ti-receipt-2 fs-16 me-2"></i><span>Fee History & Details</span>
@@ -719,15 +700,7 @@
 							</ul>
 						</li>
 
-						<li class="submenu-open">
-							<h6 class="submenu-hdr">Account</h6>
-							<ul>
-								<li>
-									<a href="{{ route('student.logout') }}" onclick="event.preventDefault(); document.getElementById('logout-form').submit();" class="text-danger">
-										<i class="ti ti-logout fs-16 me-2 text-danger"></i><span>Logout</span>
-									</a>
-								</li>
-							</ul>
+						
 						</li>
 					</ul>
 				</div>

@@ -518,120 +518,6 @@
         </div>
     @endif
 
-    <!-- 2. Four Systematic Metric Cards with Light Pale Colors -->
-    <div class="row  mb-2">
-        <!-- Metric 1: Enrolled Subjects (Pale Sky) -->
-        <div class="col-sm-6 col-xl-3">
-            <div class="pale-stat-card pale-stat-sky">
-                <div>
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Enrolled Subjects</span>
-                        <div class="stat-icon-box stat-icon-sky">
-                            <i class="ti ti-book-2"></i>
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-baseline gap-2 mb-1">
-                        <h2 class="fw-bold mb-0 text-dark" style="font-size: 1.55rem; line-height: 1.1;">{{ $stats['total_subjects'] }}</h2>
-                        <span class="pale-badge pale-badge-mint py-0.5 px-2">
-                            <i class="ti ti-circle-check fs-11"></i> {{ $stats['active_subjects'] }} Active
-                        </span>
-                    </div>
-                    <p class="text-muted mb-0" style="font-size: 11.5px; line-height: 1.3;">Total curricular subjects registered</p>
-                </div>
-                <div class="pt-2 mt-2 border-top border-light">
-                    <a href="{{ route('student.subjects') }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #0284c7;">
-                        View Subjects <i class="ti ti-arrow-right ms-1"></i>
-                    </a>
-                </div>
-            </div>
-        </div>
-
-        <!-- Metric 2: Active Tuitions (Pale Mint) -->
-        <div class="col-sm-6 col-xl-3">
-            <div class="pale-stat-card pale-stat-mint">
-                <div>
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Active Tuitions</span>
-                        <div class="stat-icon-box stat-icon-mint">
-                            <i class="ti ti-school"></i>
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-baseline gap-2 mb-1">
-                        <h2 class="fw-bold mb-0 text-dark" style="font-size: 1.55rem; line-height: 1.1;">{{ $stats['active_tuitions'] }}</h2>
-                        <span class="pale-badge pale-badge-mint py-0.5 px-2">
-                            Ongoing
-                        </span>
-                    </div>
-                    <p class="text-muted mb-0" style="font-size: 11.5px; line-height: 1.3;">Live batches & 1-on-1 sessions</p>
-                </div>
-                <div class="pt-2 mt-2 border-top border-light">
-                    <a href="{{ route('student.tuitions') }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #16a34a;">
-                        View Tuitions <i class="ti ti-arrow-right ms-1"></i>
-                    </a>
-                </div>
-            </div>
-        </div>
-
-        <!-- Metric 3: Completed Courses (Pale Lavender) -->
-        <div class="col-sm-6 col-xl-3">
-            <div class="pale-stat-card pale-stat-lavender">
-                <div>
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Completed Courses</span>
-                        <div class="stat-icon-box stat-icon-lavender">
-                            <i class="ti ti-certificate"></i>
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-baseline gap-2 mb-1">
-                        <h2 class="fw-bold mb-0 text-dark" style="font-size: 1.55rem; line-height: 1.1;">{{ $stats['completed_tuitions'] }}</h2>
-                        <span class="pale-badge pale-badge-lavender py-0.5 px-2">
-                            Completed
-                        </span>
-                    </div>
-                    <p class="text-muted mb-0" style="font-size: 11.5px; line-height: 1.3;">Modules finished successfully</p>
-                </div>
-                <div class="pt-2 mt-2 border-top border-light">
-                    <a href="{{ route('student.tuitions', ['status' => 'completed']) }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #7c3aed;">
-                        View History <i class="ti ti-arrow-right ms-1"></i>
-                    </a>
-                </div>
-            </div>
-        </div>
-
-        <!-- Metric 4: Fees Summary (Pale Amber) -->
-        <div class="col-sm-6 col-xl-3">
-            <div class="pale-stat-card pale-stat-amber">
-                <div>
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Fees Paid</span>
-                        <div class="stat-icon-box stat-icon-amber">
-                            <i class="ti ti-receipt-2"></i>
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-baseline gap-2 mb-1">
-                        <h3 class="fw-bold mb-0 text-dark" style="font-size: 1.45rem; line-height: 1.1;">₹{{ number_format($stats['total_paid_fees'], 2) }}</h3>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                        @if($stats['pending_fees'] > 0)
-                            <span class="pale-badge pale-badge-rose py-0.5 px-2">
-                                <i class="ti ti-clock fs-11"></i> ₹{{ number_format($stats['pending_fees'], 2) }} Pending
-                            </span>
-                        @else
-                            <span class="pale-badge pale-badge-mint py-0.5 px-2">
-                                <i class="ti ti-check fs-11"></i> All Cleared
-                            </span>
-                        @endif
-                    </div>
-                </div>
-                <div class="pt-2 mt-2 border-top border-light">
-                    <a href="{{ route('student.fees') }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #d97706;">
-                        View Receipts <i class="ti ti-arrow-right ms-1"></i>
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-
     @php
         $mHours = $monthlySummary['hours'] ?? [];
         $mCounts = $monthlySummary['counts'] ?? [];
@@ -640,8 +526,8 @@
         $nextClass = $mUpcoming[0] ?? null;
     @endphp
 
-    <!-- 2B. Monthly Hours, Attendance & Upcoming Classes Overview -->
-    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-4 mb-3">
+    <!-- 2. Monthly Hours, Attendance & Upcoming Classes Overview (Top Row) -->
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
         <div class="d-flex align-items-center gap-2">
             <div class="pale-header-pill" style="background: #ede9fe; color: #7c3aed; width: 32px; height: 32px; font-size: 15px;">
                 <i class="ti ti-chart-pie"></i>
@@ -798,6 +684,120 @@
                 <div class="pt-2 mt-2 border-top border-light">
                     <a href="{{ route('student.cancelled_classes.index') }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #e11d48;">
                         Cancelled / Rescheduled <i class="ti ti-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2B. Four Systematic Metric Cards with Light Pale Colors -->
+    <div class="row g-3 mb-4">
+        <!-- Metric 1: Enrolled Subjects (Pale Sky) -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="pale-stat-card pale-stat-sky">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Enrolled Subjects</span>
+                        <div class="stat-icon-box stat-icon-sky">
+                            <i class="ti ti-book-2"></i>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2 mb-1">
+                        <h2 class="fw-bold mb-0 text-dark" style="font-size: 1.55rem; line-height: 1.1;">{{ $stats['total_subjects'] }}</h2>
+                        <span class="pale-badge pale-badge-mint py-0.5 px-2">
+                            <i class="ti ti-circle-check fs-11"></i> {{ $stats['active_subjects'] }} Active
+                        </span>
+                    </div>
+                    <p class="text-muted mb-0" style="font-size: 11.5px; line-height: 1.3;">Total curricular subjects registered</p>
+                </div>
+                <div class="pt-2 mt-2 border-top border-light">
+                    <a href="{{ route('student.subjects') }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #0284c7;">
+                        View Subjects <i class="ti ti-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Metric 2: Active Tuitions (Pale Mint) -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="pale-stat-card pale-stat-mint">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Active Tuitions</span>
+                        <div class="stat-icon-box stat-icon-mint">
+                            <i class="ti ti-school"></i>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2 mb-1">
+                        <h2 class="fw-bold mb-0 text-dark" style="font-size: 1.55rem; line-height: 1.1;">{{ $stats['active_tuitions'] }}</h2>
+                        <span class="pale-badge pale-badge-mint py-0.5 px-2">
+                            Ongoing
+                        </span>
+                    </div>
+                    <p class="text-muted mb-0" style="font-size: 11.5px; line-height: 1.3;">Live batches & 1-on-1 sessions</p>
+                </div>
+                <div class="pt-2 mt-2 border-top border-light">
+                    <a href="{{ route('student.tuitions') }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #16a34a;">
+                        View Tuitions <i class="ti ti-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Metric 3: Completed Courses (Pale Lavender) -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="pale-stat-card pale-stat-lavender">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Completed Courses</span>
+                        <div class="stat-icon-box stat-icon-lavender">
+                            <i class="ti ti-certificate"></i>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2 mb-1">
+                        <h2 class="fw-bold mb-0 text-dark" style="font-size: 1.55rem; line-height: 1.1;">{{ $stats['completed_tuitions'] }}</h2>
+                        <span class="pale-badge pale-badge-lavender py-0.5 px-2">
+                            Completed
+                        </span>
+                    </div>
+                    <p class="text-muted mb-0" style="font-size: 11.5px; line-height: 1.3;">Modules finished successfully</p>
+                </div>
+                <div class="pt-2 mt-2 border-top border-light">
+                    <a href="{{ route('student.tuitions', ['status' => 'completed']) }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #7c3aed;">
+                        View History <i class="ti ti-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Metric 4: Fees Summary (Pale Amber) -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="pale-stat-card pale-stat-amber">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Fees Paid</span>
+                        <div class="stat-icon-box stat-icon-amber">
+                            <i class="ti ti-receipt-2"></i>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2 mb-1">
+                        <h3 class="fw-bold mb-0 text-dark" style="font-size: 1.45rem; line-height: 1.1;">₹{{ number_format($stats['total_paid_fees'], 2) }}</h3>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        @if($stats['pending_fees'] > 0)
+                            <span class="pale-badge pale-badge-rose py-0.5 px-2">
+                                <i class="ti ti-clock fs-11"></i> ₹{{ number_format($stats['pending_fees'], 2) }} Pending
+                            </span>
+                        @else
+                            <span class="pale-badge pale-badge-mint py-0.5 px-2">
+                                <i class="ti ti-check fs-11"></i> All Cleared
+                            </span>
+                        @endif
+                    </div>
+                </div>
+                <div class="pt-2 mt-2 border-top border-light">
+                    <a href="{{ route('student.fees') }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #d97706;">
+                        View Receipts <i class="ti ti-arrow-right ms-1"></i>
                     </a>
                 </div>
             </div>
