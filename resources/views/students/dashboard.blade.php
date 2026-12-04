@@ -386,6 +386,39 @@
     font-size: 17px;
     flex-shrink: 0;
 }
+
+/* 7. Monthly Progress & Upcoming Classes Enhancements */
+.pale-stat-rose {
+    background: #fff8f8;
+    border: 1px solid #ffe4e6;
+}
+.pale-stat-rose:hover {
+    border-color: #fecdd3;
+}
+.stat-icon-rose {
+    background: #ffe4e6;
+    color: #e11d48;
+}
+.mini-progress-track {
+    height: 6px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+}
+.mini-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.4s ease;
+}
+.subject-progress-row {
+    padding: 0.75rem 0.9rem;
+    border-radius: 12px;
+    background: #fafbfc;
+    border: 1px solid #edf2f7;
+}
+.subject-progress-row + .subject-progress-row {
+    margin-top: 0.65rem;
+}
 </style>
 
 <div class="content student-dashboard-area p-3 p-md-4">
@@ -599,10 +632,265 @@
         </div>
     </div>
 
+    @php
+        $mHours = $monthlySummary['hours'] ?? [];
+        $mCounts = $monthlySummary['counts'] ?? [];
+        $mSubjects = $monthlySummary['subjects'] ?? [];
+        $mUpcoming = $monthlySummary['upcoming_list'] ?? [];
+        $nextClass = $mUpcoming[0] ?? null;
+    @endphp
+
+    <!-- 2B. Monthly Hours, Attendance & Upcoming Classes Overview -->
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-4 mb-3">
+        <div class="d-flex align-items-center gap-2">
+            <div class="pale-header-pill" style="background: #ede9fe; color: #7c3aed; width: 32px; height: 32px; font-size: 15px;">
+                <i class="ti ti-chart-pie"></i>
+            </div>
+            <div>
+                <h5 class="fw-bold mb-0 text-dark" style="font-size: 15.5px;">Monthly Class & Hours Overview</h5>
+                <small class="text-muted fs-12">Scheduled hours, attended classes, and remaining sessions for {{ $monthlySummary['month_label'] }}</small>
+            </div>
+        </div>
+        <form method="GET" action="{{ route('student.dashboard') }}" class="d-flex align-items-center gap-2">
+            <label for="dashboard-month-select" class="text-muted fs-12 fw-semibold mb-0">Month:</label>
+            <select id="dashboard-month-select" name="month" class="form-select form-select-sm" style="min-width: 165px; border-radius: 10px; border-color: #cbd5e1;" onchange="this.form.submit()">
+                @foreach($monthOptions as $mVal => $mLabel)
+                    <option value="{{ $mVal }}" {{ $selectedMonth === $mVal ? 'selected' : '' }}>{{ $mLabel }}</option>
+                @endforeach
+            </select>
+        </form>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <!-- Monthly Metric 1: Total Hours in Month -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="pale-stat-card pale-stat-sky">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Total Hours ({{ $monthlySummary['month_label'] }})</span>
+                        <div class="stat-icon-box stat-icon-sky">
+                            <i class="ti ti-clock-hour-4"></i>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2 mb-1 flex-wrap">
+                        <h2 class="fw-bold mb-0 text-dark" style="font-size: 1.55rem; line-height: 1.1;">{{ number_format($mHours['total_hours'] ?? 0, 1) }} <span class="fs-13 fw-semibold text-muted">hrs</span></h2>
+                        <span class="pale-badge pale-badge-sky py-0.5 px-2">
+                            {{ $mCounts['total_classes'] ?? 0 }} Classes
+                        </span>
+                    </div>
+                    <p class="text-muted mb-2" style="font-size: 11.5px; line-height: 1.3;">
+                        {{ number_format($mHours['regular_hours'] ?? 0, 1) }}h Regular
+                        @if(($mHours['extra_hours'] ?? 0) > 0)
+                            + {{ number_format($mHours['extra_hours'], 1) }}h Extra
+                        @endif
+                    </p>
+                    <div class="mini-progress-track mb-1">
+                        <div class="mini-progress-fill" style="width: {{ $mHours['completion_percentage'] ?? 0 }}%; background: #0284c7;"></div>
+                    </div>
+                    <div class="d-flex justify-content-between fs-11 text-muted">
+                        <span>{{ number_format($mHours['attended_hours'] ?? 0, 1) }}h done</span>
+                        <span>{{ $mHours['completion_percentage'] ?? 0 }}%</span>
+                    </div>
+                </div>
+                <div class="pt-2 mt-2 border-top border-light">
+                    <a href="{{ route('student.schedule') }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #0284c7;">
+                        View Time Sheet <i class="ti ti-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Monthly Metric 2: Attended Count & Hours -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="pale-stat-card pale-stat-mint">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Attended Classes</span>
+                        <div class="stat-icon-box stat-icon-mint">
+                            <i class="ti ti-circle-check"></i>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2 mb-1 flex-wrap">
+                        <h2 class="fw-bold mb-0 text-dark" style="font-size: 1.55rem; line-height: 1.1;">{{ $mCounts['attended_count'] ?? 0 }}</h2>
+                        <span class="pale-badge pale-badge-mint py-0.5 px-2">
+                            {{ number_format($mHours['attended_hours'] ?? 0, 1) }} hrs
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1.5 flex-wrap mt-1">
+                        <span class="pale-badge {{ ($mCounts['attendance_rate'] ?? 0) >= 75 ? 'pale-badge-mint' : 'pale-badge-amber' }} py-0.5 px-2" style="font-size: 11px;">
+                            {{ $mCounts['attendance_rate'] ?? 0 }}% Rate
+                        </span>
+                        <span class="text-muted fs-11">
+                            Present: {{ $mCounts['present_count'] ?? 0 }}@if(($mCounts['late_count'] ?? 0) > 0) • Late: {{ $mCounts['late_count'] }}@endif
+                        </span>
+                    </div>
+                </div>
+                <div class="pt-2 mt-2 border-top border-light">
+                    <a href="{{ route('student.attendance.index', ['month' => $selectedMonth]) }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #16a34a;">
+                        Attendance Details <i class="ti ti-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Monthly Metric 3: Upcoming Count & Hours -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="pale-stat-card pale-stat-lavender">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Upcoming Classes</span>
+                        <div class="stat-icon-box stat-icon-lavender">
+                            <i class="ti ti-calendar-event"></i>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2 mb-1 flex-wrap">
+                        <h2 class="fw-bold mb-0 text-dark" style="font-size: 1.55rem; line-height: 1.1;">{{ $mCounts['upcoming_count'] ?? 0 }}</h2>
+                        <span class="pale-badge pale-badge-lavender py-0.5 px-2">
+                            {{ number_format($mHours['upcoming_hours'] ?? 0, 1) }} hrs left
+                        </span>
+                    </div>
+                    <p class="text-muted mb-0" style="font-size: 11.5px; line-height: 1.35;">
+                        @if($nextClass)
+                            Next: <strong class="text-dark">{{ $nextClass['is_today'] ? 'Today' : $nextClass['date_label'] }}</strong> ({{ $nextClass['time_slot'] }})
+                        @else
+                            No remaining sessions in {{ $monthlySummary['month_label'] }}
+                        @endif
+                    </p>
+                </div>
+                <div class="pt-2 mt-2 border-top border-light">
+                    <a href="{{ route('student.daily_classes.index') }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #7c3aed;">
+                        Daily Classes <i class="ti ti-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Monthly Metric 4: Missed, Cancelled & Extra -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="pale-stat-card pale-stat-rose">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fs-12 fw-bold text-uppercase" style="color: #64748b; letter-spacing: 0.04em;">Missed & Cancelled</span>
+                        <div class="stat-icon-box stat-icon-rose">
+                            <i class="ti ti-calendar-off"></i>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2 mb-1 flex-wrap">
+                        <h2 class="fw-bold mb-0 text-dark" style="font-size: 1.55rem; line-height: 1.1;">{{ $mCounts['absent_count'] ?? 0 }}</h2>
+                        <span class="pale-badge pale-badge-rose py-0.5 px-2">
+                            {{ number_format($mHours['absent_hours'] ?? 0, 1) }}h Missed
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1.5 flex-wrap mt-1">
+                        <span class="pale-badge pale-badge-amber py-0.5 px-2" style="font-size: 11px;">
+                            {{ $mCounts['cancelled_count'] ?? 0 }} Cancelled
+                        </span>
+                        @if(($mCounts['extra_hour_count'] ?? 0) > 0)
+                            <span class="pale-badge pale-badge-indigo py-0.5 px-2" style="font-size: 11px;">
+                                +{{ $mCounts['extra_hour_count'] }} Extra
+                            </span>
+                        @endif
+                        @if(($mCounts['pending_marking_count'] ?? 0) > 0)
+                            <span class="text-muted fs-11">{{ $mCounts['pending_marking_count'] }} unmarked</span>
+                        @endif
+                    </div>
+                </div>
+                <div class="pt-2 mt-2 border-top border-light">
+                    <a href="{{ route('student.cancelled_classes.index') }}" class="fw-semibold text-decoration-none d-inline-flex align-items-center" style="font-size: 11.5px; color: #e11d48;">
+                        Cancelled / Rescheduled <i class="ti ti-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- 3. Main Systematic Layout Grid (8 Columns Left | 4 Columns Right) -->
     <div class="row g-2">
-        <!-- LEFT COLUMN (Col-lg-8): Tuitions & Payments -->
+        <!-- LEFT COLUMN (Col-lg-8): Monthly Breakdown, Tuitions & Payments -->
         <div class="col-lg-8">
+
+            <!-- Card 0: Monthly Hours Distribution & Subject-Wise Progress -->
+            <div class="pale-card">
+                <div class="pale-card-header" style="background: #faf8ff;">
+                    <div class="d-flex align-items-center gap-2.5">
+                        <div class="pale-header-pill" style="background: #ede9fe; color: #7c3aed;">
+                            <i class="ti ti-chart-donut-3"></i>
+                        </div>
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark" style="font-size: 15px;">Hours Breakdown & Subject Progress</h6>
+                            <small class="text-muted fs-12">{{ $monthlySummary['month_label'] }} distribution across attended, upcoming & missed hours</small>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="pale-badge pale-badge-sky">
+                            {{ number_format($mHours['total_hours'] ?? 0, 1) }} Total Hrs
+                        </span>
+                        <a href="{{ route('student.attendance.index', ['month' => $selectedMonth]) }}" class="btn btn-sm hero-action-btn hero-action-slate py-1 px-2.5 fs-12">
+                            Full Sheet <i class="ti ti-arrow-right ms-0.5"></i>
+                        </a>
+                    </div>
+                </div>
+                <div class="p-3">
+                    <div class="row g-3 align-items-center">
+                        <!-- Donut Chart -->
+                        <div class="col-md-5">
+                            @if(($mHours['total_hours'] ?? 0) > 0 || ($mHours['attended_hours'] ?? 0) > 0 || ($mHours['upcoming_hours'] ?? 0) > 0)
+                                <div id="monthlyHoursChart" style="min-height: 230px;"></div>
+                            @else
+                                <div class="text-center py-4 text-muted">
+                                    <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2" style="width: 48px; height: 48px; background: #f1f5f9; color: #64748b;">
+                                        <i class="ti ti-chart-pie-off fs-22"></i>
+                                    </div>
+                                    <div class="fw-semibold text-dark fs-13">No Hours Scheduled</div>
+                                    <small class="text-muted fs-12">No classes scheduled for {{ $monthlySummary['month_label'] }}.</small>
+                                </div>
+                            @endif
+                        </div>
+
+                        <!-- Subject-Wise Breakdown -->
+                        <div class="col-md-7">
+                            @forelse($mSubjects as $subItem)
+                                <div class="subject-progress-row">
+                                    <div class="d-flex align-items-center justify-content-between gap-2 mb-1.5 flex-wrap">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="fw-bold text-dark fs-13">{{ $subItem['subject_name'] }}</span>
+                                            <span class="pale-badge pale-badge-slate" style="font-size: 10.5px; padding: 1px 7px;">{{ $subItem['course_type'] }}</span>
+                                        </div>
+                                        <span class="fw-semibold fs-12" style="color: #0369a1;">
+                                            {{ number_format($subItem['attended_hours'], 1) }} / {{ number_format($subItem['total_hours'], 1) }} hrs
+                                        </span>
+                                    </div>
+                                    <div class="mini-progress-track mb-2">
+                                        <div class="mini-progress-fill" style="width: {{ $subItem['completion_pct'] }}%; background: linear-gradient(90deg, #38bdf8, #22c55e);"></div>
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-1 fs-11">
+                                        <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                            <span class="pale-badge pale-badge-mint" style="font-size: 10.5px; padding: 2px 7px;">
+                                                Attended: {{ $subItem['attended_count'] }}
+                                            </span>
+                                            <span class="pale-badge pale-badge-lavender" style="font-size: 10.5px; padding: 2px 7px;">
+                                                Upcoming: {{ $subItem['upcoming_count'] }}
+                                            </span>
+                                            @if($subItem['absent_count'] > 0)
+                                                <span class="pale-badge pale-badge-rose" style="font-size: 10.5px; padding: 2px 7px;">
+                                                    Missed: {{ $subItem['absent_count'] }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                        <span class="text-muted fw-medium">
+                                            {{ $subItem['attendance_rate'] }}% attendance
+                                        </span>
+                                    </div>
+                                </div>
+                            @empty
+                                <div class="text-center py-4 text-muted">
+                                    <p class="mb-0 fs-13">Enroll in active subjects to track monthly subject progress.</p>
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             <!-- Card 1: My Active Tuitions & Batches -->
             <div class="pale-card">
@@ -727,100 +1015,6 @@
                 </div>
             </div>
 
-            <!-- Card 2: Recent Fee Payments & Invoices -->
-            <div class="pale-card">
-                <div class="pale-card-header" style="background: #fffdf9;">
-                    <div class="d-flex align-items-center gap-2.5">
-                        <div class="pale-header-pill" style="background: #fef3c7; color: #d97706;">
-                            <i class="ti ti-receipt-2"></i>
-                        </div>
-                        <div>
-                            <h6 class="fw-bold mb-0 text-dark" style="font-size: 15px;">Recent Fee Payments & Invoices</h6>
-                            <small class="text-muted fs-12">Transparent record of tuition fee transactions & status</small>
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="pale-badge pale-badge-amber">
-                            Total: ₹{{ number_format($stats['total_paid_fees'], 2) }}
-                        </span>
-                        <a href="{{ route('student.fees') }}" class="btn btn-sm hero-action-btn hero-action-amber py-1 px-2.5 fs-12">
-                            All Receipts <i class="ti ti-arrow-right ms-0.5"></i>
-                        </a>
-                    </div>
-                </div>
-                <div class="p-0">
-                    <div class="table-responsive">
-                        <table class="pale-table align-middle">
-                            <thead>
-                                <tr>
-                                    <th class="ps-3">Payment Month</th>
-                                    <th>Amount</th>
-                                    <th>Payment Method</th>
-                                    <th>Transaction ID</th>
-                                    <th>Status</th>
-                                    <th class="pe-3 text-end">Paid Date</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($recentPayments as $payment)
-                                    <tr>
-                                        <td class="ps-3">
-                                            <div class="d-flex align-items-center gap-2">
-                                                <div class="avatar avatar-xs rounded-circle d-flex align-items-center justify-content-center" style="width: 26px; height: 26px; background: #fef3c7; color: #d97706;">
-                                                    <i class="ti ti-calendar fs-13"></i>
-                                                </div>
-                                                <span class="fw-semibold text-dark fs-13">{{ $payment->payment_month }}</span>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <span class="fw-bold fs-13" style="color: #15803d;">₹{{ number_format($payment->amount, 2) }}</span>
-                                        </td>
-                                        <td>
-                                            <span class="pale-badge pale-badge-slate">
-                                                {{ $payment->payment_method ?? 'Bank Transfer' }}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <span class="pale-badge pale-badge-slate font-monospace" style="font-size: 11px;">
-                                                {{ $payment->transaction_id ?? '-' }}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            @if($payment->payment_status === 'paid')
-                                                <span class="pale-badge pale-badge-mint">
-                                                    <i class="ti ti-check fs-10"></i> Paid
-                                                </span>
-                                            @elseif($payment->payment_status === 'pending')
-                                                <span class="pale-badge pale-badge-amber">
-                                                    <i class="ti ti-clock fs-10"></i> Pending
-                                                </span>
-                                            @else
-                                                <span class="pale-badge pale-badge-rose">
-                                                    {{ ucfirst($payment->payment_status) }}
-                                                </span>
-                                            @endif
-                                        </td>
-                                        <td class="pe-3 text-end text-muted fs-12">
-                                            {{ $payment->paid_date ? \Carbon\Carbon::parse($payment->paid_date)->format('d M Y') : 'N/A' }}
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="6" class="text-center py-5 text-muted">
-                                            <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2" style="width: 50px; height: 50px; background: #fffdf7; color: #d97706;">
-                                                <i class="ti ti-receipt-off fs-24"></i>
-                                            </div>
-                                            <h6 class="fw-bold text-dark mb-1">No Transactions Recorded</h6>
-                                            <p class="text-muted fs-12 mb-0">Fee payment receipts will show up here once generated.</p>
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
         </div>
 
         <!-- RIGHT COLUMN (Col-lg-4): Student Profile, Navigation & Support -->
@@ -897,109 +1091,102 @@
                 </div>
             </div>
 
-            <!-- Card 2: Student Quick Pages Navigation Hub -->
-            <div class="pale-card">
-                <div class="pale-card-header">
-                    <div class="d-flex align-items-center gap-2">
-                        <div class="pale-header-pill" style="background: #f1f5f9; color: #475467;">
-                            <i class="ti ti-apps"></i>
-                        </div>
-                        <h6 class="fw-bold mb-0 text-dark" style="font-size: 14.5px;">Student Portal Hub</h6>
-                    </div>
-                    <span class="pale-badge pale-badge-slate" style="font-size: 10.5px;">Quick Links</span>
-                </div>
-                <div class="p-3">
-                    <!-- Attendance Tile -->
-                    <a href="{{ route('student.attendance.index') }}" class="pale-nav-tile">
-                        <div class="d-flex align-items-center gap-2.5">
-                            <div class="nav-tile-icon" style="background: #dcfce7; color: #16a34a;">
-                                <i class="ti ti-clipboard-check"></i>
-                            </div>
-                            <div>
-                                <div class="fw-bold fs-13 text-dark">My Attendance</div>
-                                <small class="text-muted fs-11">Subject-wise presence records</small>
-                            </div>
-                        </div>
-                        <span class="pale-badge {{ ($attSummary['percentage'] ?? 0) >= 75 ? 'pale-badge-mint' : 'pale-badge-amber' }} fs-11">
-                            {{ $attSummary['percentage'] ?? 0 }}%
-                        </span>
-                    </a>
-
-                    <!-- Schedule Tile -->
-                    <a href="{{ route('student.schedule') }}" class="pale-nav-tile">
-                        <div class="d-flex align-items-center gap-2.5">
-                            <div class="nav-tile-icon" style="background: #e0f2fe; color: #0284c7;">
-                                <i class="ti ti-calendar-time"></i>
-                            </div>
-                            <div>
-                                <div class="fw-bold fs-13 text-dark">Time Sheet & Schedule</div>
-                                <small class="text-muted fs-11">Weekly live class calendar</small>
-                            </div>
-                        </div>
-                        <span class="pale-badge pale-badge-sky fs-10">Calendar</span>
-                    </a>
-
-                    <!-- Subjects Tile -->
-                    <a href="{{ route('student.subjects') }}" class="pale-nav-tile">
-                        <div class="d-flex align-items-center gap-2.5">
-                            <div class="nav-tile-icon" style="background: #ccfbf1; color: #0f766e;">
-                                <i class="ti ti-book-2"></i>
-                            </div>
-                            <div>
-                                <div class="fw-bold fs-13 text-dark">My Subjects</div>
-                                <small class="text-muted fs-11">Curriculum & grade subjects</small>
-                            </div>
-                        </div>
-                        <span class="pale-badge pale-badge-teal fs-11">{{ $stats['total_subjects'] }}</span>
-                    </a>
-
-                    <!-- Tuitions Tile -->
-                    <a href="{{ route('student.tuitions') }}" class="pale-nav-tile">
-                        <div class="d-flex align-items-center gap-2.5">
-                            <div class="nav-tile-icon" style="background: #ede9fe; color: #7c3aed;">
-                                <i class="ti ti-school"></i>
-                            </div>
-                            <div>
-                                <div class="fw-bold fs-13 text-dark">My Tuitions</div>
-                                <small class="text-muted fs-11">Assigned batches & tutors</small>
-                            </div>
-                        </div>
-                        <span class="pale-badge pale-badge-lavender fs-11">{{ $stats['active_tuitions'] }}</span>
-                    </a>
-
-
-                    <!-- Fees Tile -->
-                    <a href="{{ route('student.fees') }}" class="pale-nav-tile">
-                        <div class="d-flex align-items-center gap-2.5">
-                            <div class="nav-tile-icon" style="background: #fef3c7; color: #d97706;">
-                                <i class="ti ti-receipt-2"></i>
-                            </div>
-                            <div>
-                                <div class="fw-bold fs-13 text-dark">Fee History & Receipts</div>
-                                <small class="text-muted fs-11">Payment status & monthly invoices</small>
-                            </div>
-                        </div>
-                        <i class="ti ti-chevron-right text-muted fs-14"></i>
-                    </a>
-
-                    <!-- Profile Tile -->
-                    <a href="{{ route('student.profile') }}" class="pale-nav-tile">
-                        <div class="d-flex align-items-center gap-2.5">
-                            <div class="nav-tile-icon" style="background: #e0e7ff; color: #4338ca;">
-                                <i class="ti ti-user-circle"></i>
-                            </div>
-                            <div>
-                                <div class="fw-bold fs-13 text-dark">My Profile</div>
-                                <small class="text-muted fs-11">Contact & Guardian Details</small>
-                            </div>
-                        </div>
-                        <i class="ti ti-chevron-right text-muted fs-14"></i>
-                    </a>
-                </div>
-            </div>
-
         </div>
     </div>
 
 </div>
+@endsection
+
+@section('scripts')
+@php
+    $chartSeries = $monthlySummary['chart']['hours_series'] ?? [0, 0, 0, 0];
+    $chartLabels = $monthlySummary['chart']['hours_labels'] ?? ['Attended Hrs', 'Upcoming Hrs', 'Missed / Absent Hrs', 'Pending Update Hrs'];
+    $chartTotalHours = (float) ($monthlySummary['hours']['total_hours'] ?? 0);
+@endphp
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const chartEl = document.getElementById('monthlyHoursChart');
+    if (!chartEl || typeof ApexCharts === 'undefined') {
+        return;
+    }
+
+    const seriesData = @json($chartSeries);
+    const labelsData = @json($chartLabels);
+    const totalHours = @json($chartTotalHours);
+
+    const hasValues = seriesData.some(v => Number(v) > 0);
+    if (!hasValues) {
+        return;
+    }
+
+    const chart = new ApexCharts(chartEl, {
+        chart: {
+            type: 'donut',
+            height: 245,
+            fontFamily: 'inherit',
+        },
+        series: seriesData.map(v => Number(v)),
+        labels: labelsData,
+        colors: ['#16a34a', '#7c3aed', '#e11d48', '#f59e0b'],
+        stroke: {
+            width: 2,
+            colors: ['#ffffff'],
+        },
+        dataLabels: {
+            enabled: false,
+        },
+        legend: {
+            position: 'bottom',
+            fontSize: '11.5px',
+            markers: {
+                width: 9,
+                height: 9,
+                radius: 4,
+            },
+        },
+        plotOptions: {
+            pie: {
+                donut: {
+                    size: '68%',
+                    labels: {
+                        show: true,
+                        name: {
+                            show: true,
+                            fontSize: '11px',
+                            color: '#64748b',
+                        },
+                        value: {
+                            show: true,
+                            fontSize: '18px',
+                            fontWeight: 700,
+                            color: '#0f172a',
+                            formatter: function (val) {
+                                return Number(val).toFixed(1) + 'h';
+                            },
+                        },
+                        total: {
+                            show: true,
+                            label: 'Planned',
+                            fontSize: '11px',
+                            color: '#64748b',
+                            formatter: function () {
+                                return Number(totalHours).toFixed(1) + 'h';
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        tooltip: {
+            y: {
+                formatter: function (val) {
+                    return Number(val).toFixed(2) + ' hrs';
+                },
+            },
+        },
+    });
+
+    chart.render();
+});
+</script>
 @endsection

@@ -18,6 +18,7 @@ use App\Models\TuitionPayment;
 use App\Models\TuitionSubject;
 use App\Models\TuitionInvoice;
 use App\Services\Msg91WhatsAppService;
+use App\Services\StudentMonthlySummaryService;
 use App\Services\TuitionBillingService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -103,7 +104,7 @@ class StudentPortalController extends Controller
     /**
      * Display Student Dashboard.
      */
-    public function dashboard()
+    public function dashboard(Request $request)
     {
         $user = Auth::user();
         $studentDetail = $this->getStudentDetail();
@@ -142,7 +143,7 @@ class StudentPortalController extends Controller
         // Assigned Google Meet Classrooms
         $assignedMeetLinks = $studentDetail ? $studentDetail->getAllAssignedMeetLinks() : collect();
 
-        // Attendance metrics
+        // Attendance metrics (all-time summary for portal hub badge)
         $attSummary = ['total' => 0, 'present' => 0, 'absent' => 0, 'percentage' => 0];
         if ($studentDetail) {
             $attRecords = DailyClassSessionStudent::where('student_detail_id', $studentDetail->id)
@@ -159,7 +160,33 @@ class StudentPortalController extends Controller
             ];
         }
 
-        return view('students.dashboard', compact('user', 'studentDetail', 'stats', 'recentTuitions', 'recentPayments', 'assignedMeetLinks', 'attSummary'));
+        // Monthly Hours, Attendance & Upcoming Classes Summary
+        $requestedMonth = $request->query('month', Carbon::now()->format('Y-m'));
+        $monthlySummary = app(StudentMonthlySummaryService::class)->getSummary($studentDetail, $requestedMonth);
+        $selectedMonth = $monthlySummary['month_value'];
+
+        $monthOptions = [];
+        for ($i = -5; $i <= 1; $i++) {
+            $m = Carbon::now()->startOfMonth()->addMonths($i);
+            $monthOptions[$m->format('Y-m')] = $m->format('F Y');
+        }
+        if (!isset($monthOptions[$selectedMonth])) {
+            $monthOptions[$selectedMonth] = $monthlySummary['month_label'];
+            ksort($monthOptions);
+        }
+
+        return view('students.dashboard', compact(
+            'user',
+            'studentDetail',
+            'stats',
+            'recentTuitions',
+            'recentPayments',
+            'assignedMeetLinks',
+            'attSummary',
+            'monthlySummary',
+            'selectedMonth',
+            'monthOptions'
+        ));
     }
 
     /**

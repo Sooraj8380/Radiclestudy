@@ -74,6 +74,18 @@
 			background-color: #f8f9fa !important;
 			z-index: 6 !important;
 		}
+		/* Elevate sticky cell stacking context while its dropdown menu is open */
+		.table-responsive table td:last-child:has(.dropdown-menu.show),
+		.table td.text-end:last-child:has(.dropdown-menu.show),
+		.sticky-action-col:has(.dropdown-menu.show),
+		.table-responsive table td.dropdown-open,
+		.table td.dropdown-open {
+			z-index: 990 !important;
+		}
+		.table-responsive .dropdown-menu.show,
+		.table .dropdown-menu.show {
+			z-index: 995 !important;
+		}
 		.table-hover tbody tr:hover > td:last-child,
 		.table-hover tbody tr:hover > td.text-end:last-child,
 		.table-hover tbody tr:hover > td.sticky-action-col {
@@ -802,6 +814,19 @@
 			};
 		}
 		@endguest
+
+		document.addEventListener('show.bs.dropdown', function (event) {
+			var cell = event.target && event.target.closest('td, th');
+			if (cell) {
+				cell.classList.add('dropdown-open');
+			}
+		});
+		document.addEventListener('hide.bs.dropdown', function (event) {
+			var cell = event.target && event.target.closest('td, th');
+			if (cell) {
+				cell.classList.remove('dropdown-open');
+			}
+		});
 	</script>
     @yield('scripts')
 </body>

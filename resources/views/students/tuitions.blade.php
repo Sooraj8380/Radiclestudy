@@ -2,26 +2,164 @@
 
 @section('content')
 <style>
-/* Classic DreamsPOS Meeting & Tuition Cards */
-.meet-card-item {
+/* ========================================================
+   STUDENT TUITIONS - CLEAN LIST VIEW & PASTEL DESIGN SYSTEM
+   ======================================================== */
+.tuitions-page-area {
+    color: #334155;
+}
+
+/* Pastel KPI Stat Cards */
+.tuition-stat-card {
     background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    border-radius: 14px;
+    padding: 0.95rem 1.15rem;
+    height: 100%;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
 }
-.meet-card-item:hover {
+.tuition-stat-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
 }
-.meet-input-link {
+.tuition-stat-sky { background: #f8fbff; border: 1px solid #e0f2fe; }
+.tuition-stat-mint { background: #f7fdf9; border: 1px solid #dcfce7; }
+.tuition-stat-amber { background: #fffdf5; border: 1px solid #fef3c7; }
+.tuition-stat-lavender { background: #faf8ff; border: 1px solid #ede9fe; }
+
+.tuition-stat-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+}
+
+/* Main List Card */
+.tuition-list-card {
+    background: #ffffff;
+    border: 1px solid #e8edf3;
+    border-radius: 16px;
+    overflow: visible;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.03);
+}
+.tuition-list-toolbar {
+    background: #fafbfc;
+    border-bottom: 1px solid #edf2f7;
+    border-radius: 15px 15px 0 0;
+    padding: 0.85rem 1.25rem 0;
+}
+
+/* List Table */
+.tuition-list-table {
+    width: 100%;
+    margin-bottom: 0;
+}
+.tuition-list-table thead tr {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+}
+.tuition-list-table thead th {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+    padding: 0.85rem 1rem;
+    border: none;
+    white-space: nowrap;
+}
+.tuition-list-table tbody td {
+    padding: 1rem;
+    vertical-align: middle;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 13px;
+    color: #334155;
+}
+.tuition-list-table tbody tr:last-child td {
+    border-bottom: none;
+}
+.tuition-list-table tbody tr:last-child td:first-child {
+    border-bottom-left-radius: 15px;
+}
+.tuition-list-table tbody tr:last-child td:last-child {
+    border-bottom-right-radius: 15px;
+}
+.tuition-list-table tbody tr {
+    transition: background-color 0.15s ease;
+}
+.tuition-list-table tbody tr:hover {
+    background-color: #f8fbff;
+}
+
+/* Soft Badges & Chips */
+.tuition-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 50px;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.tuition-badge-sky { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+.tuition-badge-lavender { background: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe; }
+.tuition-badge-mint { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+.tuition-badge-amber { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+.tuition-badge-rose { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+.tuition-badge-slate { background: #f1f5f9; color: #475467; border: 1px solid #e2e8f0; }
+
+.tuition-subject-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+}
+.tuition-code-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 4px 8px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    color: #334155;
+}
+.tuition-join-btn {
+    background: #16a34a;
+    border-color: #16a34a;
+    color: #ffffff;
     font-size: 12.5px;
-    background-color: #f8fafc !important;
+    font-weight: 600;
+    padding: 0.42rem 0.85rem;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+.tuition-join-btn:hover {
+    background: #15803d;
+    border-color: #15803d;
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(22, 163, 74, 0.2);
 }
 </style>
 
-<div class="content p-3 p-md-4">
+<div class="content tuitions-page-area p-3 p-md-4">
     <!-- Page Header -->
     <div class="page-header d-flex align-items-center justify-content-between flex-wrap mb-4 gap-2">
         <div class="page-title">
@@ -29,16 +167,16 @@
                 <a href="{{ route('student.dashboard') }}" class="btn btn-sm btn-light border text-muted py-0.5 px-2">
                     <i class="ti ti-arrow-left me-1"></i> Dashboard
                 </a>
-                @if($studentDetail)
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fs-11">
+                @if($studentDetail && $studentDetail->enrollment_number)
+                    <span class="tuition-badge tuition-badge-sky font-monospace">
                         {{ $studentDetail->enrollment_number }}
                     </span>
                 @endif
             </div>
-            <h4 class="fw-bold mb-1">
-                <i class="ti ti-video me-2 text-success fs-24"></i>Google Meet Classrooms
+            <h4 class="fw-bold mb-1 text-dark">
+                <i class="ti ti-school me-2 text-primary fs-24"></i>My Tuitions & Google Meet Classrooms
             </h4>
-            <p class="text-muted fs-13 mb-0">Persistent, reusable Google Meet links assigned for every batch and 1-on-1 tuition</p>
+            <p class="text-muted fs-13 mb-0">Complete list of your enrolled batches, 1-on-1 mentorships, assigned tutors, and live classroom links</p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <a href="{{ route('student.schedule') }}" class="btn btn-outline-primary btn-sm fw-semibold">
@@ -69,63 +207,57 @@
     <!-- Metric Counter Cards -->
     <div class="row g-3 mb-4">
         <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 shadow-sm p-3 rounded-3">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="fs-12 text-muted fw-bold text-uppercase">Total Classrooms</span>
-                        <h3 class="fw-bold mb-0 text-dark mt-1">{{ $counts['total'] }}</h3>
-                    </div>
-                    <div class="avatar avatar-md bg-primary-subtle text-primary rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-                        <i class="ti ti-video fs-22"></i>
-                    </div>
+            <div class="tuition-stat-card tuition-stat-sky d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="fs-11 text-muted fw-bold text-uppercase" style="letter-spacing: 0.04em;">Total Classrooms</span>
+                    <h3 class="fw-bold mb-0 text-dark mt-1">{{ $counts['total'] }}</h3>
+                </div>
+                <div class="tuition-stat-icon" style="background: #e0f2fe; color: #0284c7;">
+                    <i class="ti ti-video"></i>
                 </div>
             </div>
         </div>
         <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 shadow-sm p-3 rounded-3">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="fs-12 text-muted fw-bold text-uppercase">Real Active Links</span>
-                        <h3 class="fw-bold mb-0 text-success mt-1">{{ $counts['real'] ?? 0 }}</h3>
-                    </div>
-                    <div class="avatar avatar-md bg-success-subtle text-success rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-                        <i class="ti ti-circle-check fs-22"></i>
-                    </div>
+            <div class="tuition-stat-card tuition-stat-mint d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="fs-11 text-muted fw-bold text-uppercase" style="letter-spacing: 0.04em;">Real Active Links</span>
+                    <h3 class="fw-bold mb-0 text-success mt-1">{{ $counts['real'] ?? 0 }}</h3>
+                </div>
+                <div class="tuition-stat-icon" style="background: #dcfce7; color: #16a34a;">
+                    <i class="ti ti-circle-check"></i>
                 </div>
             </div>
         </div>
         <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 shadow-sm p-3 rounded-3">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="fs-12 text-muted fw-bold text-uppercase">Pending Generation</span>
-                        <h3 class="fw-bold mb-0 text-warning mt-1">{{ $counts['pending'] ?? 0 }}</h3>
-                    </div>
-                    <div class="avatar avatar-md bg-warning-subtle text-warning rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-                        <i class="ti ti-clock-pause fs-22"></i>
-                    </div>
+            <div class="tuition-stat-card tuition-stat-amber d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="fs-11 text-muted fw-bold text-uppercase" style="letter-spacing: 0.04em;">Pending Generation</span>
+                    <h3 class="fw-bold mb-0 text-warning mt-1">{{ $counts['pending'] ?? 0 }}</h3>
+                </div>
+                <div class="tuition-stat-icon" style="background: #fef3c7; color: #d97706;">
+                    <i class="ti ti-clock-pause"></i>
                 </div>
             </div>
         </div>
         <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 shadow-sm p-3 rounded-3">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="fs-12 text-muted fw-bold text-uppercase">Batches & 1-on-1</span>
-                        <h3 class="fw-bold mb-0 text-dark mt-1 fs-16">{{ $counts['batch'] }} <span class="fs-12 fw-normal text-muted">Batch</span> / {{ $counts['one_to_one'] }} <span class="fs-12 fw-normal text-muted">1-on-1</span></h3>
-                    </div>
-                    <div class="avatar avatar-md rounded-3 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background: #ede9fe; color: #7c3aed;">
-                        <i class="ti ti-school fs-22"></i>
-                    </div>
+            <div class="tuition-stat-card tuition-stat-lavender d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="fs-11 text-muted fw-bold text-uppercase" style="letter-spacing: 0.04em;">Batches & 1-on-1</span>
+                    <h4 class="fw-bold mb-0 text-dark mt-1 fs-16">
+                        {{ $counts['batch'] }} <span class="fs-12 fw-normal text-muted">Batch</span> / {{ $counts['one_to_one'] }} <span class="fs-12 fw-normal text-muted">1-on-1</span>
+                    </h4>
+                </div>
+                <div class="tuition-stat-icon" style="background: #ede9fe; color: #7c3aed;">
+                    <i class="ti ti-school"></i>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Main Card Container with Tabs & Search -->
-    <div class="card border-0 shadow-sm rounded-3">
-        <div class="card-header bg-white pt-3 pb-0 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
-            <!-- Modern Tabs with Pill Badges -->
+    <!-- Main List View Card -->
+    <div class="tuition-list-card">
+        <div class="tuition-list-toolbar d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <!-- Tabs -->
             <ul class="nav custom-underline-tabs mb-0" id="studentClassroomTabs" role="tablist">
                 <li class="nav-item">
                     <a class="nav-link {{ $type === 'all' ? 'active' : '' }}" href="{{ route('student.tuitions', ['type' => 'all', 'search' => request('search')]) }}">
@@ -151,14 +283,17 @@
             </ul>
 
             <!-- Search Form -->
-            <div class="pb-2">
+            <div class="pb-2 d-flex align-items-center gap-2">
+                <span class="tuition-badge tuition-badge-slate d-none d-sm-inline-flex">
+                    {{ $tuitions->count() }} Listed
+                </span>
                 <form action="{{ route('student.tuitions') }}" method="GET" class="d-flex align-items-center">
                     <input type="hidden" name="type" value="{{ $type }}">
                     <div class="input-group input-group-sm" style="width: 260px;">
-                        <span class="input-group-text bg-light border-end-0"><i class="ti ti-search text-muted"></i></span>
-                        <input type="text" name="search" class="form-control border-start-0 ps-0" placeholder="Search subject, batch, student..." value="{{ request('search') }}">
+                        <span class="input-group-text bg-white border-end-0"><i class="ti ti-search text-muted"></i></span>
+                        <input type="text" name="search" class="form-control border-start-0 ps-0" placeholder="Search subject, batch, or tutor..." value="{{ request('search') }}">
                         @if(request('search'))
-                            <a href="{{ route('student.tuitions', ['type' => $type]) }}" class="btn btn-outline-secondary border-start-0">
+                            <a href="{{ route('student.tuitions', ['type' => $type]) }}" class="btn btn-outline-secondary border-start-0" title="Clear search">
                                 <i class="ti ti-x fs-12"></i>
                             </a>
                         @endif
@@ -167,237 +302,244 @@
             </div>
         </div>
 
-        <div class="card-body p-4">
+        <div class="p-0">
             @if($tuitions->isEmpty())
-                <div class="text-center py-5 text-muted">
-                    <i class="ti ti-video-off fs-40 text-muted d-block mb-2"></i>
-                    <h6 class="fw-bold mb-1">No Google Meet Classrooms Found</h6>
-                    <p class="fs-12 mb-0">No active meeting classrooms match the selected filters.</p>
+                <div class="text-center py-5 text-muted px-3">
+                    <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2" style="width: 54px; height: 54px; background: #f1f5f9; color: #64748b;">
+                        <i class="ti ti-video-off fs-26"></i>
+                    </div>
+                    <h6 class="fw-bold text-dark mb-1">No Tuitions Found</h6>
+                    <p class="fs-12 mb-0">No enrolled tuitions or meeting classrooms match the selected filters.</p>
                 </div>
             @else
-                <div class="row g-4">
-                    @foreach($tuitions as $tuition)
-                        @php
-                            $isBatch = !$tuition->is_individual;
-                            $batch = $tuition->assigned_batch;
-                            $faculty = $tuition->faculty ?? ($batch ? $batch->faculty : null);
-                            $facultyName = $faculty->user->name ?? ($batch->faculty->user->name ?? 'Faculty Assigned');
-                            $tuitionStatus = strtolower($tuition->status ?? 'active');
+                <div class="table-responsive">
+                    <table class="table align-middle tuition-list-table" id="tuitionsTable">
+                        <thead>
+                            <tr>
+                                <th class="ps-4">Subject & Course</th>
+                                <th>Mode / Batch</th>
+                                <th>Assigned Faculty</th>
+                                <th>Course Status</th>
+                                <th>Classroom Link & Validity</th>
+                                <th>Meet Status</th>
+                                <th class="pe-4 text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($tuitions as $tuition)
+                                @php
+                                    $isBatch = !$tuition->is_individual;
+                                    $batch = $tuition->assigned_batch;
+                                    $faculty = $tuition->faculty ?? ($batch ? $batch->faculty : null);
+                                    $facultyName = $faculty?->user?->name ?? 'Faculty Assigned';
+                                    $tuitionStatus = strtolower($tuition->status ?? 'active');
 
-                            $effMeet = $tuition->effective_meet_link;
-                            $isReal = $effMeet && $effMeet->isReal();
-                            $isExpired = $effMeet ? $effMeet->isExpired() : false;
-                            $daysLeft = $effMeet ? $effMeet->daysRemaining() : 0;
+                                    $effMeet = $tuition->effective_meet_link;
+                                    $isReal = $effMeet && $effMeet->isReal();
+                                    $isExpired = $effMeet ? $effMeet->isExpired() : false;
+                                    $daysLeft = $effMeet ? $effMeet->daysRemaining() : 0;
 
-                            // Clean room code
-                            $cleanCode = null;
-                            if ($effMeet) {
-                                $cleanCode = $effMeet->meet_code;
-                                if (!$cleanCode && $effMeet->meet_link) {
-                                    $parts = explode('/', rtrim($effMeet->meet_link, '/'));
-                                    $cleanCode = end($parts);
-                                }
-                            }
-                        @endphp
+                                    $cleanCode = null;
+                                    if ($effMeet) {
+                                        $cleanCode = $effMeet->meet_code;
+                                        if (!$cleanCode && $effMeet->meet_link) {
+                                            $parts = explode('/', rtrim($effMeet->meet_link, '/'));
+                                            $cleanCode = end($parts);
+                                        }
+                                    }
+                                @endphp
 
-                        <div class="col-lg-6">
-                            <div class="card border shadow-sm h-100 rounded-3 overflow-hidden meet-card-item" 
-                                 style="border-left: 4px solid {{ $isBatch ? '#0284c7' : '#7c3aed' }} !important;">
-                                <div class="card-body p-4 d-flex flex-column justify-content-between">
-                                    <div>
-                                        <!-- Header Row: Badges + Subject Name -->
-                                        <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                                <tr>
+                                    <!-- 1. Subject & Course -->
+                                    <td class="ps-4">
+                                        <div class="d-flex align-items-center gap-2.5">
+                                            <div class="tuition-subject-icon" style="background: {{ $isBatch ? '#e0f2fe' : '#ede9fe' }}; color: {{ $isBatch ? '#0284c7' : '#7c3aed' }};">
+                                                <i class="ti {{ $isBatch ? 'ti-school' : 'ti-user-check' }}"></i>
+                                            </div>
                                             <div>
-                                                <div class="d-flex align-items-center gap-1.5 mb-1.5 flex-wrap">
-                                                    <span class="badge {{ $isBatch ? 'bg-info-subtle text-info border border-info-subtle' : 'bg-purple-subtle text-purple border' }} px-2.5 py-1 rounded-pill fw-semibold fs-11" style="{{ !$isBatch ? 'background: #f3e8ff; color: #7c3aed; border-color: #e9d5ff;' : '' }}">
-                                                        <i class="ti {{ $isBatch ? 'ti-school' : 'ti-user-check' }} me-1"></i>
-                                                        {{ $isBatch ? 'Batch Classroom' : '1-On-1 Mentorship' }}
-                                                    </span>
-
+                                                <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                                    <span class="fw-bold text-dark fs-135">{{ $tuition->subjects }}</span>
+                                                    @if($tuition->extraHourAssignments()->where('status', 'active')->exists())
+                                                        <span class="tuition-badge tuition-badge-lavender" style="font-size: 10px; padding: 1px 6px;" title="Active Extra Hours Assigned">
+                                                            <i class="ti ti-clock-plus fs-10"></i> Extra Hours
+                                                        </span>
+                                                    @endif
+                                                </div>
+                                                <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
                                                     @if($tuition->curriculum)
-                                                        <span class="badge bg-light text-dark border px-2 py-0.5 rounded-pill fs-11 font-monospace">
+                                                        <span class="tuition-badge tuition-badge-slate font-monospace" style="font-size: 10px; padding: 1px 6px;">
                                                             {{ $tuition->curriculum }}
                                                         </span>
                                                     @endif
-
                                                     @if($tuition->grade)
-                                                        <span class="badge bg-light text-dark border px-2 py-0.5 rounded-pill fs-11">
+                                                        <span class="tuition-badge tuition-badge-slate" style="font-size: 10px; padding: 1px 6px;">
                                                             {{ $tuition->grade }}
                                                         </span>
                                                     @endif
                                                 </div>
-
-                                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                                    <h5 class="fw-bold text-dark mb-0 fs-16">{{ $tuition->subjects }}</h5>
-                                                    @if($tuition->extraHourAssignments()->where('status', 'active')->exists())
-                                                        <span class="badge text-white fs-10 px-1.5 py-0.5" style="background:#7c3aed !important;" title="Active Extra Hours Assigned">
-                                                            <i class="ti ti-clock-plus me-0.5"></i>Extra Hours
-                                                        </span>
-                                                    @endif
-                                                </div>
                                             </div>
+                                        </div>
+                                    </td>
 
+                                    <!-- 2. Mode / Batch -->
+                                    <td>
+                                        @if($isBatch && $batch)
+                                            <span class="tuition-badge tuition-badge-sky mb-1">
+                                                <i class="ti ti-users-group fs-11"></i> Batch Classroom
+                                            </span>
+                                            <div class="fw-semibold text-dark fs-12">{{ $batch->batch_name }}</div>
+                                            <div class="text-muted fs-11">
+                                                <span class="font-monospace">{{ $batch->batch_code }}</span>
+                                                • {{ $batch->tuitionSubjects->count() }} student(s)
+                                            </div>
+                                        @else
+                                            <span class="tuition-badge tuition-badge-lavender mb-1">
+                                                <i class="ti ti-user fs-11"></i> 1-on-1 Mentorship
+                                            </span>
+                                            <div class="fw-semibold text-dark fs-12">{{ $studentDetail?->student_name ?? $user->name }}</div>
+                                            <div class="text-muted font-monospace fs-11">
+                                                {{ $studentDetail?->enrollment_number ?? 'Private Session' }}
+                                            </div>
+                                        @endif
+                                    </td>
+
+                                    <!-- 3. Assigned Faculty -->
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="avatar avatar-xs rounded-circle fw-bold d-flex align-items-center justify-content-center flex-shrink-0" style="width: 28px; height: 28px; font-size: 11px; background: #dcfce7; color: #15803d;">
+                                                {{ strtoupper(substr($facultyName, 0, 1)) }}
+                                            </div>
                                             <div>
-                                                @if(!$isReal)
-                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1 rounded-pill fs-11 fw-semibold">
-                                                        <i class="ti ti-clock-pause me-1"></i> Pending Real Link
-                                                    </span>
-                                                @elseif($isExpired)
-                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill fs-11 fw-semibold">
-                                                        Expired
-                                                    </span>
-                                                @elseif($daysLeft <= 30)
-                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1 rounded-pill fs-11 fw-semibold">
-                                                        <i class="ti ti-clock me-1"></i> {{ $daysLeft }}d left
-                                                    </span>
-                                                @else
-                                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill fs-11 fw-semibold">
-                                                        <i class="ti ti-circle-filled fs-7 me-1 text-success"></i> Active Real Meet
-                                                    </span>
+                                                <div class="fw-semibold text-dark fs-13">{{ $facultyName }}</div>
+                                                @if($faculty?->faculty_code)
+                                                    <span class="text-muted font-monospace fs-10">{{ $faculty->faculty_code }}</span>
                                                 @endif
                                             </div>
                                         </div>
+                                    </td>
 
-                                        <hr class="my-3 text-muted opacity-25">
+                                    <!-- 4. Course Status -->
+                                    <td>
+                                        @if($tuitionStatus === 'completed')
+                                            <span class="tuition-badge tuition-badge-slate">
+                                                <i class="ti ti-certificate fs-11"></i> Completed
+                                            </span>
+                                        @elseif($tuitionStatus === 'dropped')
+                                            <span class="tuition-badge tuition-badge-rose">
+                                                <i class="ti ti-ban fs-11"></i> Dropped
+                                            </span>
+                                        @else
+                                            <span class="tuition-badge tuition-badge-mint">
+                                                <i class="ti ti-circle-filled fs-7"></i> Active
+                                            </span>
+                                        @endif
+                                        @if($tuition->joined_date)
+                                            <div class="text-muted fs-11 mt-1">
+                                                Joined {{ \Carbon\Carbon::parse($tuition->joined_date)->format('d M Y') }}
+                                            </div>
+                                        @endif
+                                    </td>
 
-                                        <!-- Target Entity Box (Batch Details or Student Details) -->
-                                        <div class="p-3 bg-light rounded-3 border mb-3 fs-12">
-                                            @if($isBatch && $batch)
-                                                <div class="d-flex align-items-center justify-content-between mb-1.5">
-                                                    <span class="text-muted text-uppercase fw-bold fs-11">
-                                                        <i class="ti ti-users-group me-1 text-primary"></i> Assigned Batch
-                                                    </span>
-                                                    <span class="badge bg-primary text-white font-monospace fs-10 px-2 py-0.5">
-                                                        {{ $batch->batch_code }}
-                                                    </span>
-                                                </div>
-                                                <div class="fw-bold text-dark fs-13 mb-1.5">{{ $batch->batch_name }}</div>
-                                                <div class="text-muted fs-11 d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                                    <span><i class="ti ti-user me-1 text-primary"></i> Tutor: <strong>{{ $facultyName }}</strong></span>
-                                                    <span><i class="ti ti-users me-1 text-primary"></i> {{ $batch->tuitionSubjects->count() }} enrolled student(s)</span>
-                                                </div>
-                                            @else
-                                                <div class="d-flex align-items-center justify-content-between mb-1.5">
-                                                    <span class="text-muted text-uppercase fw-bold fs-11">
-                                                        <i class="ti ti-user-check me-1" style="color: #7c3aed;"></i> 1-ON-1 STUDENT
-                                                    </span>
-                                                    <span class="badge bg-primary-subtle text-primary font-monospace fs-10 px-2 py-0.5">
-                                                        {{ $studentDetail ? $studentDetail->enrollment_number : 'STUDENT' }}
-                                                    </span>
-                                                </div>
-                                                <div class="fw-bold text-dark fs-13 mb-1.5">
-                                                    {{ $studentDetail ? $studentDetail->student_name : $user->name }}
-                                                </div>
-                                                <div class="text-muted fs-11 d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                                    <span><i class="ti ti-phone me-1"></i> {{ $studentDetail?->phone_number ?? ($faculty?->phone_number ?? 'N/A') }}</span>
-                                                    <span><i class="ti ti-user me-1 text-primary"></i> Tutor: <strong>{{ $facultyName }}</strong></span>
-                                                </div>
-                                            @endif
-                                        </div>
-
+                                    <!-- 5. Classroom Link & Validity -->
+                                    <td>
                                         @if($isReal)
-                                            <!-- Google Meet Link Input Group -->
-                                            <div class="mb-3">
-                                                <div class="d-flex align-items-center justify-content-between mb-1.5">
-                                                    <div class="d-flex align-items-center gap-1.5">
-                                                        <label class="text-muted fs-11 fw-bold text-uppercase mb-0">Classroom Access</label>
-                                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill font-monospace fs-10 px-1.5">Restricted</span>
-                                                    </div>
-                                                    @if($cleanCode)
-                                                        <span class="font-monospace fs-11 text-muted">{{ $cleanCode }}</span>
-                                                    @endif
-                                                </div>
-                                                <div class="input-group input-group-sm mb-1.5">
-                                                    <span class="input-group-text bg-light text-muted border-end-0">
-                                                        <i class="ti ti-lock text-success"></i>
-                                                    </span>
-                                                    <input type="text" class="form-control meet-input-link border-start-0 border-end-0 text-muted" value="{{ route('meet.join', $effMeet->id) }}" readonly>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm px-2.5" onclick="copyToClipboard('{{ route('meet.join', $effMeet->id) }}', this)" title="Copy secure join link">
-                                                        <i class="ti ti-copy me-1"></i> Copy
-                                                    </button>
-                                                </div>
-                                                <div class="d-flex align-items-center gap-1.5 text-muted fs-11">
-                                                    <i class="ti ti-shield-check text-success fs-14"></i>
-                                                    <span>Registered Email: <strong class="text-dark">{{ $student->email ?? auth()->user()->email }}</strong></span>
-                                                </div>
-                                            </div>
-
-                                            <!-- Validity Info -->
-                                            <div class="d-flex align-items-center justify-content-between text-muted fs-11 pt-2 pb-3 border-top">
-                                                <span>
-                                                    <i class="ti ti-calendar me-1"></i> Valid from: {{ $effMeet->valid_from ? $effMeet->valid_from->format('d M Y') : 'Start' }}
+                                            <div class="d-flex align-items-center gap-1.5 flex-wrap mb-1">
+                                                <span class="tuition-code-chip" title="Restricted Join Access">
+                                                    <i class="ti ti-lock text-success fs-13"></i>
+                                                    <span>{{ $cleanCode ?: 'Google Meet' }}</span>
                                                 </span>
-                                                <span class="fw-semibold text-dark">
-                                                    Until: {{ $effMeet->valid_until ? $effMeet->valid_until->format('d M Y') : 'Active' }}
-                                                    <span class="text-muted fw-normal">({{ $daysLeft }}d left)</span>
-                                                </span>
+                                                <button type="button"
+                                                        class="btn btn-sm btn-light border py-0.5 px-2 fs-11 fw-semibold text-secondary"
+                                                        onclick="copyToClipboard('{{ route('meet.join', $effMeet->id) }}', this)"
+                                                        title="Copy secure join link">
+                                                    <i class="ti ti-copy me-1"></i>Copy
+                                                </button>
                                             </div>
+                                            <div class="text-muted fs-11">
+                                                <i class="ti ti-calendar me-1"></i>
+                                                {{ $effMeet->valid_from ? $effMeet->valid_from->format('d M Y') : 'Start' }} –
+                                                <strong class="text-dark">{{ $effMeet->valid_until ? $effMeet->valid_until->format('d M Y') : 'Active' }}</strong>
+                                                @if($effMeet->valid_until)
+                                                    <span>({{ $daysLeft }}d left)</span>
+                                                @endif
+                                            </div>
+                                        @else
+                                            <span class="text-muted fs-12">
+                                                <i class="ti ti-clock-pause text-warning me-1"></i>Pending link setup by tutor
+                                            </span>
+                                        @endif
+                                    </td>
 
-                                            <!-- Action Buttons for Real Link -->
-                                            <div class="d-flex align-items-center gap-2">
-                                                <a href="{{ route('meet.join', $effMeet->id) }}" target="_blank" class="btn btn-success flex-grow-1 fw-semibold d-flex align-items-center justify-content-center gap-1.5 py-2">
-                                                    <i class="ti ti-video fs-16"></i> Join Class Session
+                                    <!-- 6. Meet Status -->
+                                    <td>
+                                        @if(!$isReal)
+                                            <span class="tuition-badge tuition-badge-amber">
+                                                <i class="ti ti-clock-pause fs-11"></i> Pending Link
+                                            </span>
+                                        @elseif($isExpired)
+                                            <span class="tuition-badge tuition-badge-rose">
+                                                <i class="ti ti-alert-circle fs-11"></i> Expired
+                                            </span>
+                                        @elseif($daysLeft <= 30)
+                                            <span class="tuition-badge tuition-badge-amber">
+                                                <i class="ti ti-clock fs-11"></i> {{ $daysLeft }}d left
+                                            </span>
+                                        @else
+                                            <span class="tuition-badge tuition-badge-mint">
+                                                <i class="ti ti-circle-filled fs-7"></i> Active Meet
+                                            </span>
+                                        @endif
+                                    </td>
+
+                                    <!-- 7. Action -->
+                                    <td class="pe-4 text-end">
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            @if($isReal)
+                                                <a href="{{ route('meet.join', $effMeet->id) }}" target="_blank" rel="noopener noreferrer" class="btn tuition-join-btn">
+                                                    <i class="ti ti-video fs-15"></i> Join Class
                                                 </a>
+                                            @else
+                                                <a href="{{ route('student.schedule') }}" class="btn btn-sm btn-outline-primary fw-semibold py-1.5 px-2.5">
+                                                    <i class="ti ti-calendar me-1"></i> Schedule
+                                                </a>
+                                            @endif
 
-                                                <div class="dropdown">
-                                                    <button class="btn btn-outline-secondary py-2 px-2.5" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Class Options">
-                                                        <i class="ti ti-dots-vertical"></i>
-                                                    </button>
-                                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm fs-13">
-                                                        <li>
-                                                            <a class="dropdown-item py-1.5" href="{{ route('student.schedule') }}">
-                                                                <i class="ti ti-calendar me-1.5 text-primary"></i> View Class Schedule
-                                                            </a>
-                                                        </li>
-                                                        <li>
-                                                            <a class="dropdown-item py-1.5" href="{{ route('student.fees') }}">
-                                                                <i class="ti ti-receipt me-1.5 text-success"></i> Tuition Fee Details
-                                                            </a>
-                                                        </li>
+                                            <div class="dropdown">
+                                                <button class="btn btn-sm btn-light border py-1.5 px-2"
+                                                        type="button"
+                                                        data-bs-toggle="dropdown"
+                                                        data-bs-popper-config='{"strategy":"fixed","modifiers":[{"name":"preventOverflow","options":{"boundary":"viewport"}},{"name":"flip","options":{"boundary":"viewport"}},{"name":"offset","options":{"offset":[0,4]}}]}'
+                                                        aria-expanded="false"
+                                                        title="Class Options">
+                                                    <i class="ti ti-dots-vertical"></i>
+                                                </button>
+                                                <ul class="dropdown-menu dropdown-menu-end shadow-sm fs-13">
+                                                    <li>
+                                                        <a class="dropdown-item py-1.5" href="{{ route('student.schedule') }}">
+                                                            <i class="ti ti-calendar me-1.5 text-primary"></i> View Class Schedule
+                                                        </a>
+                                                    </li>
+                                                    <li>
+                                                        <a class="dropdown-item py-1.5" href="{{ route('student.fees') }}">
+                                                            <i class="ti ti-receipt me-1.5 text-success"></i> Tuition Fee Details
+                                                        </a>
+                                                    </li>
+                                                    @if($isReal)
                                                         <li><hr class="dropdown-divider"></li>
                                                         <li>
                                                             <button class="dropdown-item py-1.5" type="button" onclick="copyToClipboard('{{ $effMeet->meet_link }}', this)">
                                                                 <i class="ti ti-copy me-1.5 text-secondary"></i> Copy Classroom Link
                                                             </button>
                                                         </li>
-                                                    </ul>
-                                                </div>
+                                                    @endif
+                                                </ul>
                                             </div>
-                                        @else
-                                            <!-- Pending Real Link State -->
-                                            <div class="p-3 rounded-3 border bg-warning-subtle text-warning-emphasis mb-3 fs-12">
-                                                <div class="d-flex align-items-center gap-1.5 mb-1">
-                                                    <i class="ti ti-clock-pause fs-16 text-warning"></i>
-                                                    <strong class="fs-13">Google Meet Classroom Pending Setup</strong>
-                                                </div>
-                                                <p class="mb-0 text-muted fs-11">
-                                                    The faculty tutor has not yet generated the live Google Meet room code. The link will appear here once provisioned.
-                                                </p>
-                                            </div>
-
-                                            <div class="d-flex align-items-center gap-2">
-                                                <a href="{{ route('student.schedule') }}" class="btn btn-outline-primary flex-grow-1 fw-semibold py-2 d-flex align-items-center justify-content-center gap-1.5">
-                                                    <i class="ti ti-calendar fs-16"></i> View Class Schedule
-                                                </a>
-                                                <div class="dropdown">
-                                                    <button class="btn btn-outline-secondary py-2 px-2.5" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                                        <i class="ti ti-dots-vertical"></i>
-                                                    </button>
-                                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm fs-13">
-                                                        <li>
-                                                            <a class="dropdown-item py-1.5" href="{{ route('student.fees') }}">
-                                                                <i class="ti ti-receipt me-1.5 text-success"></i> Tuition Fees Details
-                                                            </a>
-                                                        </li>
-                                                    </ul>
-                                                </div>
-                                            </div>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    @endforeach
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
                 </div>
             @endif
         </div>
@@ -436,9 +578,11 @@ function fallbackCopy(text, btnElement) {
 
 function showCopied(btnElement) {
     var original = btnElement.innerHTML;
-    btnElement.innerHTML = '<i class="ti ti-check text-success me-1"></i> Copied!';
+    btnElement.innerHTML = '<i class="ti ti-check text-success me-1"></i>Copied!';
+    btnElement.classList.add('border-success', 'text-success');
     setTimeout(function() {
         btnElement.innerHTML = original;
+        btnElement.classList.remove('border-success', 'text-success');
     }, 1800);
 }
 </script>
