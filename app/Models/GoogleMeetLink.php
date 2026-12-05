@@ -18,6 +18,7 @@ class GoogleMeetLink extends Model
         'meet_link',
         'is_real',
         'google_event_id',
+        'google_event_ids',
         'faculty_id',
         'student_detail_id',
         'tuition_subject_id',
@@ -34,11 +35,32 @@ class GoogleMeetLink extends Model
     ];
 
     protected $casts = [
-        'is_real'         => 'boolean',
-        'valid_from'      => 'datetime',
-        'valid_until'     => 'datetime',
-        'validity_months' => 'integer',
+        'is_real'          => 'boolean',
+        'google_event_ids' => 'array',
+        'valid_from'       => 'datetime',
+        'valid_until'      => 'datetime',
+        'validity_months'  => 'integer',
     ];
+
+    /**
+     * Return all unique non-empty Google Calendar event IDs linked to this record.
+     */
+    public function getAllEventIds(): array
+    {
+        $ids = [];
+        if (!empty($this->google_event_id)) {
+            $ids[] = trim((string) $this->google_event_id);
+        }
+        if (is_array($this->google_event_ids)) {
+            foreach ($this->google_event_ids as $eid) {
+                $clean = trim((string) $eid);
+                if ($clean !== '' && !in_array($clean, $ids, true)) {
+                    $ids[] = $clean;
+                }
+            }
+        }
+        return $ids;
+    }
 
     /**
      * Check if this is an authentic, verified/generated Google Meet link.

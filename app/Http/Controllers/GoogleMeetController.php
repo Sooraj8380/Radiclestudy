@@ -495,18 +495,18 @@ class GoogleMeetController extends Controller
             return back()->with('error', 'This classroom does not have an active Google Calendar event. Please click "1-Click Generate Real Google Meet" first.');
         }
 
-        $res = GoogleMeetService::syncAttendeesForLink($link);
+        $res = GoogleMeetService::syncScheduleForLink($link, false);
 
         if (!$res['success']) {
-            return back()->with('error', 'Attendee synchronization failed: ' . ($res['error'] ?? 'Unknown error'));
+            return back()->with('error', 'Calendar synchronization failed: ' . ($res['error'] ?? 'Unknown error'));
         }
 
-        $count = count($res['attendees'] ?? []);
-        return back()->with('success', "Google Calendar invite and 30-minute reminder sent to registered attendees! ({$count} authorized attendees).");
+        $count = count($res['attendees']['student_emails'] ?? []) + (!empty($res['attendees']['faculty_email']) ? 1 : 0);
+        return back()->with('success', "Google Calendar schedule, invite, and 30-minute reminder synchronized! ({$count} authorized attendees).");
     }
 
     /**
-     * Admin synchronizes registered attendees with Google Calendar event.
+     * Admin synchronizes schedule and registered attendees with Google Calendar event.
      */
     public function adminSyncAttendees(Request $request, $id)
     {
@@ -516,18 +516,19 @@ class GoogleMeetController extends Controller
             return back()->with('error', 'This classroom does not have an active Google Calendar event.');
         }
 
-        $res = GoogleMeetService::syncAttendeesForLink($link);
+        $res = GoogleMeetService::syncScheduleForLink($link, false);
 
         if (!$res['success']) {
-            return back()->with('error', 'Attendee synchronization failed: ' . ($res['error'] ?? 'Unknown error'));
+            return back()->with('error', 'Calendar synchronization failed: ' . ($res['error'] ?? 'Unknown error'));
         }
 
-        $count = count($res['attendees'] ?? []);
-        return back()->with('success', "Google Calendar invite and 30-minute reminder sent to registered attendees! ({$count} authorized attendees).");
+        $count = count($res['attendees']['student_emails'] ?? []) + (!empty($res['attendees']['faculty_email']) ? 1 : 0);
+        return back()->with('success', "Google Calendar schedule, invite, and 30-minute reminder synchronized! ({$count} authorized attendees).");
     }
 
     /**
-     * Admin synchronizes and notifies all registered attendees across all Google Calendar events.
+     * Admin synchronizes schedules, demo events, and registered attendees across all Google Calendar events,
+     * and cleans up legacy 365-day daily events.
      */
     public function adminSyncAllAttendees(Request $request)
     {
@@ -535,15 +536,20 @@ class GoogleMeetController extends Controller
             return back()->with('error', 'No Google Account is connected yet. Please connect a Google account first.');
         }
 
-        $res = GoogleMeetService::syncAllAttendees();
+        $res = GoogleMeetService::resyncAllCalendarEvents(true, false);
 
         if (!$res['success']) {
             return back()->with('error', $res['error'] ?? 'Synchronization failed.');
         }
 
-        $msg = "Google Calendar invitations & 30-minute reminders synchronized successfully for {$res['synced']} classroom(s).";
-        if ($res['failed'] > 0) {
-            $msg .= " ({$res['failed']} failed to sync).";
+        $msg = "Google Calendars synchronized! Classrooms updated: {$res['links_synced']}, Demos updated: {$res['demos_synced']}";
+        if (($res['links_cancelled'] + $res['demos_removed'] + $res['orphans_deleted']) > 0) {
+            $cleaned = $res['links_cancelled'] + $res['demos_removed'] + $res['orphans_deleted'];
+            $msg .= ", Legacy/inactive daily events removed: {$cleaned}";
+        }
+        $msg .= '.';
+        if ($res['links_failed'] > 0) {
+            $msg .= " ({$res['links_failed']} failed to sync).";
         }
 
         return back()->with('success', $msg);

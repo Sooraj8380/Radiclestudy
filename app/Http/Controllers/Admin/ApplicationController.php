@@ -1804,17 +1804,18 @@ class ApplicationController extends Controller
                 ]);
             }
 
-            // Ensure persistent Google Meet link exists and updates faculty/subject metadata if individual 1-on-1
+            // Ensure persistent Google Meet link exists and updates faculty/subject metadata & calendar schedule if individual 1-on-1
             if ($facultyId) {
-                $meetLink = \App\Services\GoogleMeetService::getOrCreateForTuitionSubject($tuition, 12, null, auth()->id());
-                if ($meetLink && ($meetLink->faculty_id != $facultyId || $meetLink->subject != $tuition->subjects)) {
-                    $meetLink->update([
+                $existingMeet = $tuition->googleMeetLink;
+                if ($existingMeet && ($existingMeet->faculty_id != $facultyId || $existingMeet->subject != $tuition->subjects)) {
+                    $existingMeet->update([
                         'faculty_id' => $facultyId,
                         'subject'    => $tuition->subjects,
                         'curriculum' => $tuition->curriculum,
                         'grade'      => $tuition->grade,
                     ]);
                 }
+                \App\Services\GoogleMeetService::getOrCreateForTuitionSubject($tuition, 12, null, auth()->id());
             }
         }
 

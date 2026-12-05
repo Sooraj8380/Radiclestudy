@@ -192,13 +192,81 @@ class GoogleCalendarService
     }
 
     /**
-     * Create an authentic Google Meet room via Google Calendar API with faculty and student attendees.
+     * Build sanitized attendee entries for faculty and students.
+     */
+    protected function buildAttendeesList(?string $facultyEmail = null, array $studentEmails = []): array
+    {
+        $attendees = [];
+        $cleanFaculty = !empty($facultyEmail) ? strtolower(trim($facultyEmail)) : null;
+
+        if (!empty($cleanFaculty) && filter_var($cleanFaculty, FILTER_VALIDATE_EMAIL)) {
+            $attendees[] = [
+                'email'    => $cleanFaculty,
+                'optional' => false,
+            ];
+        }
+
+        foreach ($studentEmails as $email) {
+            $cleanEmail = strtolower(trim((string) $email));
+            if (!empty($cleanEmail) && filter_var($cleanEmail, FILTER_VALIDATE_EMAIL)) {
+                if (empty($cleanFaculty) || $cleanEmail !== $cleanFaculty) {
+                    $attendees[] = [
+                        'email'    => $cleanEmail,
+                        'optional' => false,
+                    ];
+                }
+            }
+        }
+
+        return $attendees;
+    }
+
+    /**
+     * Extract Meet link and Meet code from a Google Calendar event payload.
+     */
+    protected function extractMeetDetailsFromEvent(array $event): array
+    {
+        $meetLink = $event['hangoutLink'] ?? null;
+        if (!$meetLink && !empty($event['conferenceData']['entryPoints'])) {
+            foreach ($event['conferenceData']['entryPoints'] as $ep) {
+                if (($ep['entryPointType'] ?? '') === 'video' && !empty($ep['uri'])) {
+                    $meetLink = $ep['uri'];
+                    break;
+                }
+            }
+        }
+
+        $meetCode = null;
+        if ($meetLink) {
+            if (preg_match('/meet\.google\.com\/([a-z0-9\-]+)/i', $meetLink, $matches)) {
+                $meetCode = strtolower(trim($matches[1]));
+            } else {
+                $parts = explode('/', rtrim($meetLink, '/'));
+                $meetCode = end($parts) ?: null;
+            }
+        }
+
+        return [
+            'meet_link' => $meetLink,
+            'meet_code' => $meetCode,
+        ];
+    }
+
+    /**
+     * Create a Google Calendar event (optionally with an authentic Google Meet room)
+     * scheduled at the exact class/demo date, time, timezone, and optional weekly recurrence.
      *
      * @param string $title
      * @param string|null $description
      * @param string|null $facultyEmail
      * @param array $studentEmails
      * @param GoogleAccount|null $account
+     * @param Carbon|null $startDateTime
+     * @param Carbon|null $endDateTime
+     * @param string|null $timeZone
+     * @param array|null $recurrence
+     * @param bool $createMeetSpace
+     * @param string|null $location
      * @return array
      */
     public function createGoogleMeetRoom(
@@ -206,7 +274,13 @@ class GoogleCalendarService
         ?string $description = null,
         ?string $facultyEmail = null,
         array $studentEmails = [],
-        ?GoogleAccount $account = null
+        ?GoogleAccount $account = null,
+        ?Carbon $startDateTime = null,
+        ?Carbon $endDateTime = null,
+        ?string $timeZone = null,
+        ?array $recurrence = null,
+        bool $createMeetSpace = true,
+        ?string $location = null
     ): array {
         $accountCandidate = $account ?: GoogleAccount::where('is_default', true)->first() ?: GoogleAccount::latest()->first();
         $token = $this->getValidAccessToken($accountCandidate);
@@ -222,59 +296,50 @@ class GoogleCalendarService
 
         try {
             $requestId = 'radicle_' . Str::lower(Str::random(12));
-            $now = Carbon::now();
+            $tz = $timeZone ?: ($startDateTime ? $startDateTime->timezoneName : config('app.timezone', 'UTC'));
+            $start = $startDateTime ? (clone $startDateTime)->setTimezone($tz) : Carbon::now($tz);
+            $end = $endDateTime ? (clone $endDateTime)->setTimezone($tz) : (clone $start)->addHour();
 
-            // Build attendees list (Faculty + Enrolled Students)
-            $attendees = [];
-            if (!empty($facultyEmail) && filter_var(trim($facultyEmail), FILTER_VALIDATE_EMAIL)) {
-                $attendees[] = [
-                    'email'    => strtolower(trim($facultyEmail)),
-                    'optional' => false,
-                ];
-            }
-
-            foreach ($studentEmails as $email) {
-                $cleanEmail = strtolower(trim((string) $email));
-                if (!empty($cleanEmail) && filter_var($cleanEmail, FILTER_VALIDATE_EMAIL)) {
-                    if (empty($facultyEmail) || $cleanEmail !== strtolower(trim($facultyEmail))) {
-                        $attendees[] = [
-                            'email'    => $cleanEmail,
-                            'optional' => false,
-                        ];
-                    }
-                }
-            }
+            $attendees = $this->buildAttendeesList($facultyEmail, $studentEmails);
 
             $payload = [
-                'summary'        => "Class: {$title}",
-                'description'    => $description ?: "Radicle Study Live Classroom Session ({$title})",
-                'start'          => [
-                    'dateTime' => $now->toRfc3339String(),
-                    'timeZone' => config('app.timezone', 'UTC'),
+                'summary'     => "Class: {$title}",
+                'description' => $description ?: "Radicle Study Live Classroom Session ({$title})",
+                'start'       => [
+                    'dateTime' => $start->toRfc3339String(),
+                    'timeZone' => $tz,
                 ],
-                'end'            => [
-                    'dateTime' => (clone $now)->addHour()->toRfc3339String(),
-                    'timeZone' => config('app.timezone', 'UTC'),
+                'end'         => [
+                    'dateTime' => $end->toRfc3339String(),
+                    'timeZone' => $tz,
                 ],
-                'recurrence'     => [
-                    'RRULE:FREQ=DAILY;COUNT=365', // Keeps meeting link valid and reusable throughout the year
-                ],
-                'reminders'      => [
+                'reminders'   => [
                     'useDefault' => false,
                     'overrides'  => [
-                        ['method' => 'popup', 'minutes' => 30], // 30 mins before notification
-                        ['method' => 'popup', 'minutes' => 10], // 10 mins before reminder
+                        ['method' => 'popup', 'minutes' => 30],
+                        ['method' => 'popup', 'minutes' => 10],
                     ],
                 ],
-                'conferenceData' => [
+            ];
+
+            if (!empty($recurrence)) {
+                $payload['recurrence'] = array_values($recurrence);
+            }
+
+            if (!empty($location)) {
+                $payload['location'] = $location;
+            }
+
+            if ($createMeetSpace) {
+                $payload['conferenceData'] = [
                     'createRequest' => [
                         'requestId'             => $requestId,
                         'conferenceSolutionKey' => [
                             'type' => 'hangoutsMeet',
                         ],
                     ],
-                ],
-            ];
+                ];
+            }
 
             if (!empty($attendees)) {
                 $payload['attendees'] = $attendees;
@@ -283,7 +348,8 @@ class GoogleCalendarService
                 $payload['guestsCanSeeOtherGuests'] = false;
             }
 
-            $res = $this->http->post('https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all', [
+            $query = $createMeetSpace ? 'conferenceDataVersion=1&sendUpdates=all' : 'sendUpdates=all';
+            $res = $this->http->post("https://www.googleapis.com/calendar/v3/calendars/primary/events?{$query}", [
                 'headers' => [
                     'Authorization' => "Bearer {$token}",
                     'Content-Type'  => 'application/json',
@@ -293,30 +359,25 @@ class GoogleCalendarService
 
             $event = json_decode($res->getBody()->getContents(), true);
 
-            $meetLink = $event['hangoutLink'] ?? null;
-            if (!$meetLink && !empty($event['conferenceData']['entryPoints'])) {
-                foreach ($event['conferenceData']['entryPoints'] as $ep) {
-                    if (($ep['entryPointType'] ?? '') === 'video' && !empty($ep['uri'])) {
-                        $meetLink = $ep['uri'];
-                        break;
-                    }
-                }
+            if (!$createMeetSpace) {
+                return [
+                    'success'   => true,
+                    'meet_link' => $location,
+                    'meet_code' => null,
+                    'event_id'  => $event['id'] ?? null,
+                    'attendees' => $attendees,
+                ];
             }
+
+            $extracted = $this->extractMeetDetailsFromEvent($event);
+            $meetLink = $extracted['meet_link'];
+            $meetCode = $extracted['meet_code'];
 
             if (!$meetLink) {
                 return [
                     'success' => false,
                     'error'   => 'Google Calendar created the event but did not return a Google Meet link.',
                 ];
-            }
-
-            // Extract meet code (xxx-yyyy-zzz)
-            $meetCode = null;
-            if (preg_match('/meet\.google\.com\/([a-z0-9\-]+)/i', $meetLink, $matches)) {
-                $meetCode = strtolower(trim($matches[1]));
-            } else {
-                $parts = explode('/', rtrim($meetLink, '/'));
-                $meetCode = end($parts);
             }
 
             // Automatically attempt to restrict the Google Meet space so external users cannot knock
@@ -348,6 +409,175 @@ class GoogleCalendarService
     }
 
     /**
+     * Update an existing Google Calendar event's timing, recurrence, title, description, and attendees.
+     */
+    public function updateCalendarEvent(
+        string $eventId,
+        string $title,
+        ?string $description = null,
+        ?string $facultyEmail = null,
+        array $studentEmails = [],
+        ?GoogleAccount $account = null,
+        ?Carbon $startDateTime = null,
+        ?Carbon $endDateTime = null,
+        ?string $timeZone = null,
+        ?array $recurrence = null,
+        ?string $location = null
+    ): array {
+        $token = $this->getValidAccessToken($account);
+        if (!$token) {
+            return [
+                'success' => false,
+                'error'   => 'No connected Google account found to update calendar event.',
+            ];
+        }
+
+        $cleanEventId = trim($eventId);
+        if (empty($cleanEventId)) {
+            return [
+                'success' => false,
+                'error'   => 'Event ID cannot be empty.',
+            ];
+        }
+
+        try {
+            $tz = $timeZone ?: ($startDateTime ? $startDateTime->timezoneName : config('app.timezone', 'UTC'));
+            $attendees = $this->buildAttendeesList($facultyEmail, $studentEmails);
+
+            $payload = [
+                'summary'     => "Class: {$title}",
+                'description' => $description ?: "Radicle Study Live Classroom Session ({$title})",
+                'recurrence'  => !empty($recurrence) ? array_values($recurrence) : [],
+                'reminders'   => [
+                    'useDefault' => false,
+                    'overrides'  => [
+                        ['method' => 'popup', 'minutes' => 30],
+                        ['method' => 'popup', 'minutes' => 10],
+                    ],
+                ],
+            ];
+
+            if ($startDateTime && $endDateTime) {
+                $start = (clone $startDateTime)->setTimezone($tz);
+                $end = (clone $endDateTime)->setTimezone($tz);
+                $payload['start'] = [
+                    'dateTime' => $start->toRfc3339String(),
+                    'timeZone' => $tz,
+                ];
+                $payload['end'] = [
+                    'dateTime' => $end->toRfc3339String(),
+                    'timeZone' => $tz,
+                ];
+            }
+
+            if ($location !== null) {
+                $payload['location'] = $location;
+            }
+
+            if (!empty($attendees)) {
+                $payload['attendees'] = $attendees;
+                $payload['guestsCanModify'] = false;
+                $payload['guestsCanInviteOthers'] = false;
+                $payload['guestsCanSeeOtherGuests'] = false;
+            }
+
+            $res = $this->http->patch("https://www.googleapis.com/calendar/v3/calendars/primary/events/{$cleanEventId}?sendUpdates=all", [
+                'headers'     => [
+                    'Authorization' => "Bearer {$token}",
+                    'Content-Type'  => 'application/json',
+                ],
+                'json'        => $payload,
+                'http_errors' => false,
+            ]);
+
+            $status = $res->getStatusCode();
+            $body = (string) $res->getBody();
+
+            if ($status >= 200 && $status < 300) {
+                $event = json_decode($body, true) ?: [];
+                $extracted = $this->extractMeetDetailsFromEvent($event);
+
+                return [
+                    'success'   => true,
+                    'status'    => $status,
+                    'event_id'  => $event['id'] ?? $cleanEventId,
+                    'meet_link' => $extracted['meet_link'],
+                    'meet_code' => $extracted['meet_code'],
+                    'attendees' => $attendees,
+                ];
+            }
+
+            Log::warning("Google Calendar API patch returned HTTP {$status} for {$cleanEventId}: {$body}");
+            return [
+                'success' => false,
+                'status'  => $status,
+                'error'   => "Google Calendar API error (HTTP {$status}): " . ($body ?: 'Unknown error'),
+            ];
+        } catch (\Throwable $e) {
+            Log::error("Google Calendar API Error updating event {$cleanEventId}: " . $e->getMessage());
+            return [
+                'success' => false,
+                'error'   => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * List master events on the primary Google Calendar matching optional query filters.
+     */
+    public function listEvents(?GoogleAccount $account = null, array $params = []): array
+    {
+        $token = $this->getValidAccessToken($account);
+        if (!$token) {
+            return [
+                'success' => false,
+                'error'   => 'No connected Google account found.',
+                'items'   => [],
+            ];
+        }
+
+        try {
+            $items = [];
+            $pageToken = null;
+
+            do {
+                $query = array_merge([
+                    'maxResults'   => 250,
+                    'singleEvents' => 'false',
+                ], $params);
+
+                if ($pageToken) {
+                    $query['pageToken'] = $pageToken;
+                }
+
+                $res = $this->http->get('https://www.googleapis.com/calendar/v3/calendars/primary/events?' . http_build_query($query), [
+                    'headers' => [
+                        'Authorization' => "Bearer {$token}",
+                    ],
+                ]);
+
+                $data = json_decode($res->getBody()->getContents(), true) ?: [];
+                foreach ($data['items'] ?? [] as $item) {
+                    $items[] = $item;
+                }
+                $pageToken = $data['nextPageToken'] ?? null;
+            } while ($pageToken);
+
+            return [
+                'success' => true,
+                'items'   => $items,
+            ];
+        } catch (\Throwable $e) {
+            Log::error("Google Calendar API Error listing events: " . $e->getMessage());
+            return [
+                'success' => false,
+                'error'   => $e->getMessage(),
+                'items'   => [],
+            ];
+        }
+    }
+
+    /**
      * Synchronize the attendees (faculty + enrolled students) of an existing Google Calendar event.
      *
      * @param string $eventId
@@ -372,25 +602,7 @@ class GoogleCalendarService
         }
 
         try {
-            $attendees = [];
-            if (!empty($facultyEmail) && filter_var(trim($facultyEmail), FILTER_VALIDATE_EMAIL)) {
-                $attendees[] = [
-                    'email'    => strtolower(trim($facultyEmail)),
-                    'optional' => false,
-                ];
-            }
-
-            foreach ($studentEmails as $email) {
-                $cleanEmail = strtolower(trim((string) $email));
-                if (!empty($cleanEmail) && filter_var($cleanEmail, FILTER_VALIDATE_EMAIL)) {
-                    if (empty($facultyEmail) || $cleanEmail !== strtolower(trim($facultyEmail))) {
-                        $attendees[] = [
-                            'email'    => $cleanEmail,
-                            'optional' => false,
-                        ];
-                    }
-                }
-            }
+            $attendees = $this->buildAttendeesList($facultyEmail, $studentEmails);
 
             $res = $this->http->patch("https://www.googleapis.com/calendar/v3/calendars/primary/events/{$eventId}?sendUpdates=all", [
                 'headers' => [

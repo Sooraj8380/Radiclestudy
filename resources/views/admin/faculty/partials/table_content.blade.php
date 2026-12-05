@@ -98,7 +98,7 @@
 
                             <!-- Delete Faculty Button -->
                             <button type="button" 
-                                    class="btn btn-sm btn-icon btn-light text-danger hover-shadow" 
+                                    class="btn btn-sm btn-icon btn-light text-danger hover-shadow d-none" 
                                     data-bs-toggle="modal" 
                                     data-bs-target="#deleteFacultyModal{{ $faculty->id }}" 
                                     title="Delete Faculty">

@@ -469,15 +469,18 @@ class BatchController extends Controller
             }
         }
 
-        // Ensure persistent Google Meet link exists and updates faculty/subject metadata
-        $meetLink = \App\Services\GoogleMeetService::getOrCreateForBatch($batch, 12, null, auth()->id());
-        if ($meetLink && ($meetLink->faculty_id != $batch->faculty_id || $meetLink->subject != $batch->subject)) {
-            $meetLink->update([
+        // Ensure persistent Google Meet link metadata stays in sync, then update Google Calendar schedule
+        $existingMeetLink = $batch->googleMeetLink;
+        if ($existingMeetLink && ($existingMeetLink->faculty_id != $batch->faculty_id || $existingMeetLink->subject != $batch->subject)) {
+            $existingMeetLink->update([
                 'faculty_id' => $batch->faculty_id,
                 'subject'    => $batch->subject,
                 'curriculum' => $batch->curriculum,
                 'grade'      => $batch->grade,
             ]);
+        }
+        if ($validated['status'] !== 'completed') {
+            \App\Services\GoogleMeetService::getOrCreateForBatch($batch, 12, null, auth()->id());
         }
 
         return redirect()->back()
